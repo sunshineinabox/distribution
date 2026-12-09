@@ -1,0 +1,87 @@
+From aef88c4f627ede02672ab1f349485f76673f4846 Mon Sep 17 00:00:00 2001
+From: sunshineinabox <aqemail@gmail.com>
+Date: Tue, 8 Dec 2026 18:23:49 -0800
+Subject: [PATCH] GuiMenu: add bottom screen refresh rate setting
+
+---
+ es-app/src/ApiSystem.cpp    |  4 ++--
+ es-app/src/ApiSystem.h      |  2 +-
+ es-app/src/guis/GuiMenu.cpp | 32 ++++++++++++++++++++++++++++++++
+ 3 files changed, 35 insertions(+), 3 deletions(-)
+
+diff --git a/es-app/src/ApiSystem.cpp b/es-app/src/ApiSystem.cpp
+index eab919b6..a743f65e 100644
+--- a/es-app/src/ApiSystem.cpp
++++ b/es-app/src/ApiSystem.cpp
+@@ -912,10 +912,10 @@ std::vector<std::string> ApiSystem::getAvailableGpuGovernors()
+ 	return executeEnumerationScript("/usr/bin/sh -lc \". /etc/profile.d/099-freqfunctions; get_available_gpu_governors\"");
+ }
+ 
+-std::vector<std::string> ApiSystem::getAvailableDisplayModes()
++std::vector<std::string> ApiSystem::getAvailableDisplayModes(const std::string output)
+ {
+     // Listed by the running compositor (sway or KWin) in wlr-randr's format
+-    auto result = executeEnumerationScript("/usr/bin/sh -lc output_modes");
++    auto result = executeEnumerationScript("/usr/bin/sh -lc \"output_modes " + output + "\"");
+ 
+     if (result.empty()) {
+         LOG(LogWarning) << "No display modes found";
+diff --git a/es-app/src/ApiSystem.h b/es-app/src/ApiSystem.h
+index f1efb18b..201276c1 100644
+--- a/es-app/src/ApiSystem.h
++++ b/es-app/src/ApiSystem.h
+@@ -301,7 +301,7 @@ public:
+ 	std::vector<std::string> getAvailableGpuGovernors();
+ 
+     /* Display Info */
+-    std::vector<std::string> getAvailableDisplayModes();
++    std::vector<std::string> getAvailableDisplayModes(const std::string output = "");
+ 
+     /* LED Colors */
+     std::vector<std::string> getAvailableColors();
+diff --git a/es-app/src/guis/GuiMenu.cpp b/es-app/src/guis/GuiMenu.cpp
+index 1c2b0756..d45bfc4e 100644
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -2055,6 +2055,38 @@ void GuiMenu::openSystemSettings()
+         });
+     }
+ 
++    // Bottom screen refresh rate
++    if (Utils::Platform::GetEnv("DEVICE_SECOND_SCREEN_REFRESH") == "true") {
++        std::string bottomOutput = Utils::Platform::GetEnv("DEVICE_SECOND_SCREEN");
++        std::vector<std::string> bottomDisplayModes = ApiSystem::getInstance()->getAvailableDisplayModes(bottomOutput);
++        if (bottomDisplayModes.size() > 1) {
++            auto optionsBottomDisplayModes = std::make_shared<OptionListComponent<std::string> >(mWindow, _("BOTTOM SCREEN REFRESH RATE"), false);
++            std::string selectedBottomDisplayMode = SystemConf::getInstance()->get("system.bottom_display_mode");
++            for (auto it = bottomDisplayModes.begin(); it != bottomDisplayModes.end(); it++) {
++                bool preferred = (*it).find("preferred") != std::string::npos;
++                (*it) = (*it).substr((*it).find("px, ") + 4);
++                (*it) = (*it).substr(0, (*it).find(" Hz") + 3);
++                if (selectedBottomDisplayMode.empty() && preferred)
++                    selectedBottomDisplayMode = (*it);
++            }
++            for (auto it = bottomDisplayModes.begin(); it != bottomDisplayModes.end(); it++)
++                optionsBottomDisplayModes->add((*it), (*it), selectedBottomDisplayMode == (*it));
++            if (!optionsBottomDisplayModes->hasSelection())
++                optionsBottomDisplayModes->selectFirstItem();
++
++            s->addWithLabel(_("BOTTOM SCREEN REFRESH RATE"), optionsBottomDisplayModes);
++            s->addSaveFunc([optionsBottomDisplayModes, bottomOutput]
++            {
++                if (optionsBottomDisplayModes->changed())
++                {
++                    SystemConf::getInstance()->set("system.bottom_display_mode", optionsBottomDisplayModes->getSelected());
++                    SystemConf::getInstance()->saveSystemConf();
++                    Utils::Platform::runSystemCommand("/usr/bin/sh -lc \"set_refresh_rate '" + optionsBottomDisplayModes->getSelected() + "' " + bottomOutput + "\"", "", nullptr);
++                }
++            });
++        }
++    }
++
+ 	if (Utils::Platform::GetEnv("DEVICE_PWR_LED_CONTROL") == "true") {
+ 		// Disable Power LED
+ 		auto pwr_led_disabled = std::make_shared<SwitchComponent>(mWindow);
+-- 
+2.56.1
+
