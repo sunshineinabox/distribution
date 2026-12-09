@@ -185,6 +185,10 @@ dual_screen_defaults() {
   kscreen-doctor "output.${WLR_CON}.priority.1" "output.${WLR_CON}.position.${MAIN_X},0" "output.${SECOND}.enable" \
     "output.${SECOND}.priority.2" "output.${SECOND}.rotation.$(rotation_name "$(second_rotation)")" \
     "output.${SECOND}.scale.1" "output.${SECOND}.position.${SECOND_X},${MAIN_H}" >/dev/null 2>&1
+  if [ "${DEVICE_SECOND_SCREEN_REFRESH}" = "true" ]; then
+    local bottom_mode=$(get_setting system.bottom_display_mode)
+    [ -n "${bottom_mode}" ] && output_set_mode "$(echo "${bottom_mode}" | tr -cd '[:digit:].')" "${SECOND}"
+  fi
   kwin-active-window --watch ${SECOND_X} ${MAIN_H} ${SECOND_W} ${SECOND_H} | while read -r state; do
     second_screen_power ${state}
   done &

@@ -247,7 +247,7 @@ function output_enable() {
 }
 
 function output_modes() {
-  kscreen-doctor -j 2>/dev/null | jq -r '[.outputs[] | select(.enabled)] | sort_by(.priority) | .[0] |
+  kscreen-doctor -j 2>/dev/null | jq -r --arg o "${1}" '[.outputs[] | select(.enabled) | select($o == "" or .name == $o)] | sort_by(.priority) | .[0] |
     .currentModeId as $c | .preferredModes as $p | .modes[] |
     "\(.size.width) \(.size.height) \(.refreshRate) \([if .id == ($p[0] // "") then "preferred" else empty end,
       if .id == $c then "current" else empty end] | join(", "))"' |
@@ -255,9 +255,13 @@ function output_modes() {
 }
 
 function output_set_mode() {
-  local out w h
-  read -r out w h <<< "$(output_list | awk '$5 == "true" { print $1, $2, $3; exit }')"
-  [ -n "${out}" ] || return 1
+  local out="${2}" w h
+  if [ -n "${out}" ]; then
+    read -r w h <<< "$(output_list | awk -v o="${out}" '$1 == o { print $2, $3; exit }')"
+  else
+    read -r out w h <<< "$(output_list | awk '$5 == "true" { print $1, $2, $3; exit }')"
+  fi
+  [ -n "${out}" ] && [ -n "${w}" ] || return 1
   kscreen-doctor "output.${out}.mode.$(kscreen-doctor -j | jq -r --arg o "${out}" --arg r "${1}" \
     --argjson w "${w}" --argjson h "${h}" '.outputs[] | select(.name == $o) |
     if $r == "preferred" then .preferredModes[0] else
@@ -266,7 +270,7 @@ function output_set_mode() {
 }
 
 function set_refresh_rate() {
-  output_set_mode "$(echo ${1} | tr -cd '[:digit:].')"
+  output_set_mode "$(echo ${1} | tr -cd '[:digit:].')" "${2}"
 }
 
 function kwin_osd() {
