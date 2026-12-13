@@ -63,7 +63,7 @@
   # for a list of additional drivers see packages/linux-drivers
   # Space separated list is supported,
   # e.g. ADDITIONAL_DRIVERS="DRIVER1 DRIVER2"
-    ADDITIONAL_DRIVERS="generic-dsi"
+    ADDITIONAL_DRIVERS="generic-dsi mali-rockchip-csf"
 
   # Additional Firmware to use ( )
   # Space separated list is supported,
@@ -71,7 +71,7 @@
     FIRMWARE="ap6256-firmware ap6611s-firmware g610-mali-csffw iwlwifi-firmware ibt-firmware"
 
   # Additional packages to install
-    ADDITIONAL_PACKAGES=" inputplumber"
+    ADDITIONAL_PACKAGES=" inputplumber libmali"
 
   # Nope, use input plumber
     ROCKNIX_JOYPAD="no"

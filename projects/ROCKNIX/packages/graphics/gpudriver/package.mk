@@ -18,17 +18,28 @@ post_makeinstall_target() {
   case ${DEVICE} in
     S922X)
       PAN="panfrost"
+      MALI="mali_kbase"
       DTB_OVERLAY_LOAD="\/usr\/bin\/dtb_overlay set driver-gpu driver-gpu-panfrost.dtbo"
       DTB_OVERLAY_UNLOAD="\/usr\/bin\/dtb_overlay set driver-gpu None"
     ;;
+    RK3588)
+      PAN="panthor"
+      MALI="valhall_kbase"
+      DTB_OVERLAY=""
+      DTB_OVERLAY_UNLOAD=""
+    ;;
     *)
       PAN="panfrost"
+      MALI="mali_kbase"
       DTB_OVERLAY=""
       DTB_OVERLAY_UNLOAD=""
     ;;
   esac
   
   sed -e "s/@PAN@/${PAN}/g" \
+      -i  ${INSTALL}/usr/bin/gpudriver
+
+  sed -e "s/@MALI@/${MALI}/g" \
       -i  ${INSTALL}/usr/bin/gpudriver
 
   sed -e "s/@DTB_OVERLAY_LOAD@/${DTB_OVERLAY_LOAD}/g" \

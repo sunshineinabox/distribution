@@ -1,0 +1,84 @@
+diff --git a/README.md b/README.md
+index 0d2486c..5ae74be 100644
+--- a/README.md
++++ b/README.md
+@@ -89,8 +89,13 @@ the `mali` supply with the OPP core itself (`devm_pm_opp_set_config()`). Without
+ the clock scaled and `vdd_gpu` stayed at its boot voltage (750 mV vs 850 mV for 1 GHz), which
+ on the SCMI/PVTPLL GPU clock (Armbian's `rk35xx-panthor-1GHz.patch`) cost real
+ throughput. A `config_clks` hook also skips SCMI rate changes while the GPU is
+-runtime-suspended, which can otherwise SError in TF-A. Instead, the runtime-suspend callback
+-drops the clock to 200 MHz while `PD_GPU` is still on, as the vendor code does: a domain
++runtime-suspended, which can otherwise SError in TF-A; the mainline RK3588 OPP table has no
++`opp-suspend`, so the skipped rate is re-programmed from `current_nominal_freq` by the resume
++callback. Runtime suspend additionally flushes the devfreq worker before returning, so the
++simple_ondemand governor stops polling before `PD_GPU` powers off — a target change racing
++power-off used to write the SCMI clock with the domain down (an occasional boot-time SError).
++Instead, the runtime-suspend callback drops the clock to 200 MHz while `PD_GPU` is still on,
++as the vendor code does: a domain
+ powered down with the clock on the PVTPLL intermittently fails to power back up ("failed to
+ get ack on domain 'gpu'"), which kbase turned into an SError panic. The `gpu_clk_suspend_guard`
+ module parameter (default on) controls this; if a power-up still fails, the platform code
+diff --git a/drivers/gpu/arm/valhall/mali_kbase_core_linux.c b/drivers/gpu/arm/valhall/mali_kbase_core_linux.c
+index c549ed0..a25d833 100644
+--- a/drivers/gpu/arm/valhall/mali_kbase_core_linux.c
++++ b/drivers/gpu/arm/valhall/mali_kbase_core_linux.c
+@@ -6096,8 +6096,22 @@ static int kbase_device_runtime_suspend(struct device *dev)
+ #endif
+ 
+ #ifdef CONFIG_MALI_VALHALL_DEVFREQ
+-	if (kbdev->devfreq)
++	if (kbdev->devfreq) {
+ 		kbase_devfreq_enqueue_work(kbdev, DEVFREQ_WORK_SUSPEND);
++		/*
++		 * mali-dkms: wait for the devfreq worker to stop the governor
++		 * before the GPU powers down, as the system suspend path above
++		 * already does. Until devfreq_suspend_device() runs, the
++		 * simple_ondemand 100 ms polling is still live, and a target
++		 * change writes the SCMI core clock and vdd_gpu through the
++		 * OPP core - fatal once PD_GPU is off, which happens as soon as
++		 * this callback returns. The mainline RK3588 OPP table has no
++		 * opp-suspend, so devfreq->suspend_freq is 0 and the
++		 * config_clks hook's suspended-skip cannot cover this window.
++		 */
++		if (kbdev->devfreq_queue.workq)
++			flush_workqueue(kbdev->devfreq_queue.workq);
++	}
+ #endif
+ 
+ 	if (kbdev->pm.backend.callback_power_runtime_off) {
+diff --git a/drivers/gpu/arm/valhall/platform/rk/mali_kbase_config_rk.c b/drivers/gpu/arm/valhall/platform/rk/mali_kbase_config_rk.c
+index 906f40c..569beea 100755
+--- a/drivers/gpu/arm/valhall/platform/rk/mali_kbase_config_rk.c
++++ b/drivers/gpu/arm/valhall/platform/rk/mali_kbase_config_rk.c
+@@ -842,21 +842,23 @@ static const struct of_device_id rockchip_mali_of_match[] = {
+ 
+ /* mali-dkms: on RK3588 the "core" clock may be SCMI_CLK_GPU (TF-A switches it
+  * onto the GPU PVTPLL for high rates). Setting its rate while the GPU is
+- * runtime-suspended (CLK_GPU gated / PD_GPU off) can SError in TF-A, and kbase
+- * queues devfreq_suspend_device() from its idle path, which drops to the
+- * opp-suspend rate right around power-off. Skip the clock write in that case,
+- * as the matching Armbian panthor patch does; the regulator is still updated
+- * and devfreq_resume_device() sets the real rate once the GPU is back up.
++ * runtime-suspended (CLK_GPU gated / PD_GPU off) can SError in TF-A, so skip
++ * the clock write in that case, as the matching Armbian panthor patch does.
++ * The regulator is still updated, and kbase_devfreq_target() records the new
++ * rate in current_nominal_freq even though the clock write was skipped, so
++ * the runtime resume callback (rk_mainline_clk_guard_on()) programs it once
++ * the GPU is back up. (devfreq_resume_device() would only do that with an
++ * opp-suspend entry, which the mainline RK3588 OPP table lacks; the previous
++ * !devfreq->suspend_freq test made this skip dead code, and target changes
++ * racing runtime suspend wrote the clock with PD_GPU off.)
+  */
+ static int rk_mainline_opp_config_clks(struct device *dev, struct opp_table *opp_table,
+ 				       struct dev_pm_opp *opp, void *data, bool scaling_down)
+ {
+-	struct kbase_device *kbdev = dev_get_drvdata(dev);
+-	struct devfreq *devfreq = kbdev ? kbdev->devfreq : NULL;
+ 	int ret = 0;
+ 
+ 	pm_runtime_get_noresume(dev);
+-	if (!pm_runtime_suspended(dev) || !devfreq || !devfreq->suspend_freq) {
++	if (!pm_runtime_suspended(dev)) {
+ 		ret = dev_pm_opp_config_clks_simple(dev, opp_table, opp, data, scaling_down);
+ 		if (!ret) {
+ 			rk_core_clk_written = dev_pm_opp_get_freq(opp);
