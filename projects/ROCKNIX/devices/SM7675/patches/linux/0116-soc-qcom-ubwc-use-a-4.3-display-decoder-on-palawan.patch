@@ -1,0 +1,75 @@
+From: sunshineinabox <aqemail@gmail.com>
+Date: Mon, 28 Dec 2026 01:30:00 -0800
+Subject: [PATCH] soc: qcom: ubwc: set the Palawan display decoder to UBWC 4.3
+---
+diff --git a/drivers/soc/qcom/ubwc_config.c b/drivers/soc/qcom/ubwc_config.c
+--- a/drivers/soc/qcom/ubwc_config.c
++++ b/drivers/soc/qcom/ubwc_config.c
+@@ -67,6 +67,12 @@ static const struct qcom_ubwc_cfg_data ubwc_4_0_hbb16 = {
+ 	.highest_bank_bit = 16,
+ };
+ 
++static const struct qcom_ubwc_cfg_data ubwc_4_0_dec_4_3_hbb16 = {
++	.ubwc_enc_version = UBWC_4_0,
++	.ubwc_dec_version = UBWC_4_3,
++	.highest_bank_bit = 16,
++};
++
+ static const struct qcom_ubwc_cfg_data ubwc_5_0_hbb15 = {
+ 	.ubwc_enc_version = UBWC_5_0,
+ 	/* TODO: highest_bank_bit = 14 for LP_DDR4 */
+@@ -121,7 +127,7 @@ static const struct of_device_id qcom_ubwc_configs[] __maybe_unused = {
+ 	{ .compatible = "qcom,glymur", .data = &glymur_data},
+ 	{ .compatible = "qcom,hawi", .data = &ubwc_7_0_hbb16 },
+ 	{ .compatible = "qcom,kaanapali", .data = &ubwc_6_0_hbb16 },
+-	{ .compatible = "qcom,lamma", .data = &ubwc_4_0_hbb16, },
++	{ .compatible = "qcom,lamma", .data = &ubwc_4_0_dec_4_3_hbb16, },
+ 	{ .compatible = "qcom,kalambo", .data = &glymur_data },
+ 	{ .compatible = "qcom,mahua", .data = &glymur_data },
+ 	{ .compatible = "qcom,maili", .data = &ubwc_7_0_hbb16, },
+@@ -139,7 +145,7 @@ static const struct of_device_id qcom_ubwc_configs[] __maybe_unused = {
+ 	{ .compatible = "qcom,msm8976", .data = &no_ubwc_data },
+ 	{ .compatible = "qcom,msm8996", .data = &ubwc_1_0_hbb15 },
+ 	{ .compatible = "qcom,msm8998", .data = &ubwc_1_0_hbb15 },
+-	{ .compatible = "qcom,palawan", .data = &ubwc_4_0_hbb16, },
++	{ .compatible = "qcom,palawan", .data = &ubwc_4_0_dec_4_3_hbb16, },
+ 	{ .compatible = "qcom,nord", .data = &glymur_data },
+ 	{ .compatible = "qcom,qcm2290", .data = &ubwc_0_0_hbb15, },
+ 	{ .compatible = "qcom,qcm6490", .data = &ubwc_3_1_hbb14, },
+diff --git a/include/linux/soc/qcom/ubwc.h b/include/linux/soc/qcom/ubwc.h
+--- a/include/linux/soc/qcom/ubwc.h
++++ b/include/linux/soc/qcom/ubwc.h
+@@ -14,6 +14,7 @@
+ 
+ struct qcom_ubwc_cfg_data {
+ 	u32 ubwc_enc_version;
++	u32 ubwc_dec_version;
+ 
+ 	/**
+ 	 * @highest_bank_bit: Highest Bank Bit
+@@ -109,17 +110,19 @@ static inline u32 qcom_ubwc_swizzle(const struct qcom_ubwc_cfg_data *cfg)
+ 
+ static inline u32 qcom_ubwc_version_tag(const struct qcom_ubwc_cfg_data *cfg)
+ {
+-	if (cfg->ubwc_enc_version >= UBWC_7_0)
++	u32 ver = cfg->ubwc_dec_version ?: cfg->ubwc_enc_version;
++
++	if (ver >= UBWC_7_0)
+ 		return 6;
+-	if (cfg->ubwc_enc_version >= UBWC_6_0)
++	if (ver >= UBWC_6_0)
+ 		return 5;
+-	if (cfg->ubwc_enc_version >= UBWC_5_0)
++	if (ver >= UBWC_5_0)
+ 		return 4;
+-	if (cfg->ubwc_enc_version >= UBWC_4_3)
++	if (ver >= UBWC_4_3)
+ 		return 3;
+-	if (cfg->ubwc_enc_version >= UBWC_4_0)
++	if (ver >= UBWC_4_0)
+ 		return 2;
+-	if (cfg->ubwc_enc_version >= UBWC_3_0)
++	if (ver >= UBWC_3_0)
+ 		return 1;
+ 
+ 	return 0;

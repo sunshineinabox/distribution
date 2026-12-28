@@ -1,0 +1,71 @@
+From: sunshineinabox <aqemail@gmail.com>
+Date: Mon, 28 Dec 2026 01:40:00 -0800
+Subject: [PATCH] arm64: dts: qcom: lamma: add the GPU ACD levels
+---
+diff --git a/arch/arm64/boot/dts/qcom/lamma.dtsi b/arch/arm64/boot/dts/qcom/lamma.dtsi
+--- a/arch/arm64/boot/dts/qcom/lamma.dtsi
++++ b/arch/arm64/boot/dts/qcom/lamma.dtsi
+@@ -19,54 +19,63 @@ opp-255000000 {
+ 			opp-hz = /bits/ 64 <255000000>;
+ 			opp-level = <RPMH_REGULATOR_LEVEL_LOW_SVS_D1>;
+ 			opp-peak-kBps = <2136718>;
++			qcom,opp-acd-level = <0x882f5ffd>;
+ 		};
+ 
+ 		opp-353000000 {
+ 			opp-hz = /bits/ 64 <353000000>;
+ 			opp-level = <RPMH_REGULATOR_LEVEL_LOW_SVS>;
+ 			opp-peak-kBps = <6074218>;
++			qcom,opp-acd-level = <0x882c5ffd>;
+ 		};
+ 
+ 		opp-500000000 {
+ 			opp-hz = /bits/ 64 <500000000>;
+ 			opp-level = <RPMH_REGULATOR_LEVEL_SVS>;
+ 			opp-peak-kBps = <6671875>;
++			qcom,opp-acd-level = <0xa8295ffd>;
+ 		};
+ 
+ 		opp-633000000 {
+ 			opp-hz = /bits/ 64 <633000000>;
+ 			opp-level = <RPMH_REGULATOR_LEVEL_SVS_L1>;
+ 			opp-peak-kBps = <12449218>;
++			qcom,opp-acd-level = <0x88295ffd>;
+ 		};
+ 
+ 		opp-684000000 {
+ 			opp-hz = /bits/ 64 <684000000>;
+ 			opp-level = <RPMH_REGULATOR_LEVEL_SVS_L2>;
+ 			opp-peak-kBps = <12449218>;
++			qcom,opp-acd-level = <0x88295ffd>;
+ 		};
+ 
+ 		opp-736000000 {
+ 			opp-hz = /bits/ 64 <736000000>;
+ 			opp-level = <RPMH_REGULATOR_LEVEL_NOM>;
+ 			opp-peak-kBps = <12449218>;
++			qcom,opp-acd-level = <0x88295ffd>;
+ 		};
+ 
+ 		opp-835000000 {
+ 			opp-hz = /bits/ 64 <835000000>;
+ 			opp-level = <RPMH_REGULATOR_LEVEL_NOM_L1>;
+ 			opp-peak-kBps = <14398437>;
++			qcom,opp-acd-level = <0xa8285ffd>;
+ 		};
+ 
+ 		opp-900000000 {
+ 			opp-hz = /bits/ 64 <900000000>;
+ 			opp-level = <RPMH_REGULATOR_LEVEL_TURBO>;
+ 			opp-peak-kBps = <16500000>;
++			qcom,opp-acd-level = <0xa8285ffd>;
+ 		};
+ 
+ 		opp-950000000 {
+ 			opp-hz = /bits/ 64 <950000000>;
+ 			opp-level = <RPMH_REGULATOR_LEVEL_TURBO_L0>;
+ 			opp-peak-kBps = <16500000>;
++			qcom,opp-acd-level = <0xa8285ffd>;
+ 		};
+     };
+ };

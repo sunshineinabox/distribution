@@ -12,6 +12,7 @@
 #include <dt-bindings/pinctrl/qcom,pmic-gpio.h>
 #include <dt-bindings/regulator/qcom,rpmh-regulator.h>
 #include "lamma.dtsi"
+#include "sm7675-cpu-llcc-ddr-l3-votes.dtsi"
 #include "pm7550.dtsi" /* PMXR2230 */
 #include "pm7550ba.dtsi"
 #include "pmr735a.dtsi"
@@ -86,7 +87,7 @@
 
 	backlight_top: backlight0 {
 		compatible = "pwm-backlight";
-		pwms = <&pm7550_pwm 2 100000>;
+		pwms = <&pm7550_pwm 2 106459>;
 		brightness-levels = <0 4095>;
 		num-interpolated-steps = <4095>;
 		default-brightness-level = <2048>;
@@ -96,7 +97,7 @@
 
 	backlight_bottom: backlight1 {
 		compatible = "pwm-backlight";
-		pwms = <&pm7550_pwm 3 100000>;
+		pwms = <&pm7550_pwm 3 106459>;
 		brightness-levels = <0 4095>;
 		num-interpolated-steps = <4095>;
 		default-brightness-level = <2048>;
@@ -111,21 +112,23 @@
 		enable-active-high;
 	};
 
-	/* the stock DT clocks the fan from a GCC GP clock on gpio34 */
 	fan_pwm: pwm-0 {
-		compatible = "pwm-gpio";
-		#pwm-cells = <3>;
-		gpios = <&tlmm 34 GPIO_ACTIVE_HIGH>;
+		compatible = "clk-pwm";
+		#pwm-cells = <2>;
+		clocks = <&gcc GCC_GP3_CLK>;
+		pinctrl-0 = <&fan_pwm_default>;
+		pinctrl-1 = <&fan_pwm_sleep>;
+		pinctrl-names = "default", "sleep";
 	};
 
 	fan: pwm-fan {
 		compatible = "pwm-fan";
-		pwms = <&fan_pwm 0 100000 0>;
+		pwms = <&fan_pwm 0 40000>;
 		fan-supply = <&fan_pwr>;
 		interrupts-extended = <&tlmm 79 IRQ_TYPE_EDGE_FALLING>;
 		pulses-per-revolution = <2>;
 		#cooling-cells = <2>;
-		cooling-levels = <0 102>;
+		cooling-levels = <0 64 89 115 140 166 191 217 255>;
 	};
 
 	gpio-keys {
@@ -581,7 +584,7 @@
 
 		vreg_bob: bob {
 			regulator-name = "vreg_bob";
-			regulator-min-microvolt = <3008000>;
+			regulator-min-microvolt = <3296000>;
 			regulator-max-microvolt = <3960000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 		};
@@ -598,6 +601,7 @@
 			regulator-min-microvolt = <1256000>;
 			regulator-max-microvolt = <1408000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+			regulator-always-on;
 		};
 
 		vreg_s3b_1p04: smps3 {
@@ -605,6 +609,7 @@
 			regulator-min-microvolt = <968000>;
 			regulator-max-microvolt = <1040000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+			regulator-always-on;
 		};
 
 		vreg_l1b_0p96: ldo1 {
@@ -655,6 +660,7 @@
 			regulator-allow-set-load;
 			regulator-allowed-modes = <RPMH_REGULATOR_MODE_LPM
 						   RPMH_REGULATOR_MODE_HPM>;
+			regulator-always-on;
 		};
 
 		vreg_l7b_1p8: ldo7 {
@@ -662,9 +668,7 @@
 			regulator-min-microvolt = <1800000>;
 			regulator-max-microvolt = <1800000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-			regulator-allow-set-load;
-			regulator-allowed-modes = <RPMH_REGULATOR_MODE_LPM
-						   RPMH_REGULATOR_MODE_HPM>;
+			regulator-always-on;
 		};
 
 		vreg_l8b_1p8: ldo8 {
@@ -672,9 +676,6 @@
 			regulator-min-microvolt = <1800000>;
 			regulator-max-microvolt = <1800000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-			regulator-allow-set-load;
-			regulator-allowed-modes = <RPMH_REGULATOR_MODE_LPM
-						   RPMH_REGULATOR_MODE_HPM>;
 		};
 
 		vreg_l9b_0p81: ldo9 {
@@ -717,8 +718,8 @@
 
 		vreg_l13b_3p3: ldo13 {
 			regulator-name = "vreg_l13b_3p3";
-			regulator-min-microvolt = <2704000>;
-			regulator-max-microvolt = <3304000>;
+			regulator-min-microvolt = <2960000>;
+			regulator-max-microvolt = <2960000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 			regulator-allow-set-load;
 			regulator-allowed-modes = <RPMH_REGULATOR_MODE_LPM
@@ -737,8 +738,8 @@
 
 		vreg_l17b_3p3: ldo17 {
 			regulator-name = "vreg_l17b_3p3";
-			regulator-min-microvolt = <2704000>;
-			regulator-max-microvolt = <3304000>;
+			regulator-min-microvolt = <3080000>;
+			regulator-max-microvolt = <3080000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 			regulator-allow-set-load;
 			regulator-allowed-modes = <RPMH_REGULATOR_MODE_LPM
@@ -748,21 +749,16 @@
 		vreg_l18b_3p0: ldo18 {
 			regulator-name = "vreg_l18b_3p0";
 			regulator-min-microvolt = <2000000>;
-			regulator-max-microvolt = <3000000>;
+			regulator-max-microvolt = <2000000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-			regulator-allow-set-load;
-			regulator-allowed-modes = <RPMH_REGULATOR_MODE_LPM
-						   RPMH_REGULATOR_MODE_HPM>;
+			regulator-always-on;
 		};
 
 		vreg_l19b_3p0: ldo19 {
 			regulator-name = "vreg_l19b_3p0";
-			regulator-min-microvolt = <2600000>;
-			regulator-max-microvolt = <3544000>;
+			regulator-min-microvolt = <3304000>;
+			regulator-max-microvolt = <3304000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-			regulator-allow-set-load;
-			regulator-allowed-modes = <RPMH_REGULATOR_MODE_LPM
-						   RPMH_REGULATOR_MODE_HPM>;
 		};
 
 		vreg_l20b_3p54: ldo20 {
@@ -787,18 +783,15 @@
 
 		vreg_l22b_3p4: ldo22 {
 			regulator-name = "vreg_l22b_3p4";
-			regulator-min-microvolt = <2704000>;
-			regulator-max-microvolt = <3400000>;
+			regulator-min-microvolt = <2800000>;
+			regulator-max-microvolt = <2800000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-			regulator-allow-set-load;
-			regulator-allowed-modes = <RPMH_REGULATOR_MODE_LPM
-						   RPMH_REGULATOR_MODE_HPM>;
 		};
 
 		vreg_l23b_3p54: ldo23 {
 			regulator-name = "vreg_l23b_3p54";
-			regulator-min-microvolt = <1656000>;
-			regulator-max-microvolt = <3544000>;
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <2960000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 			regulator-allow-set-load;
 			regulator-allowed-modes = <RPMH_REGULATOR_MODE_LPM
@@ -823,11 +816,8 @@
 		vreg_l3c_1p25: ldo3 {
 			regulator-name = "vreg_l3c_1p25";
 			regulator-min-microvolt = <1200000>;
-			regulator-max-microvolt = <1256000>;
+			regulator-max-microvolt = <1200000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-			regulator-allow-set-load;
-			regulator-allowed-modes = <RPMH_REGULATOR_MODE_LPM
-						   RPMH_REGULATOR_MODE_HPM>;
 		};
 	};
 
@@ -837,8 +827,8 @@
 
 		vreg_l1d_0p96: ldo1 {
 			regulator-name = "vreg_l1d_0p96";
-			regulator-min-microvolt = <872000>;
-			regulator-max-microvolt = <960000>;
+			regulator-min-microvolt = <912000>;
+			regulator-max-microvolt = <912000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 			regulator-allow-set-load;
 			regulator-allowed-modes = <RPMH_REGULATOR_MODE_LPM
@@ -847,8 +837,8 @@
 
 		vreg_l3d_1p28: ldo3 {
 			regulator-name = "vreg_l3d_1p28";
-			regulator-min-microvolt = <1144000>;
-			regulator-max-microvolt = <1264000>;
+			regulator-min-microvolt = <1200000>;
+			regulator-max-microvolt = <1200000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 			regulator-allow-set-load;
 			regulator-allowed-modes = <RPMH_REGULATOR_MODE_LPM
@@ -953,6 +943,10 @@
 	};
 };
 
+&crypto {
+	status = "disabled";
+};
+
 &gpi_dma0 {
 	status = "okay";
 };
@@ -1020,7 +1014,7 @@
 	};
 
 	haptics@5a {
-		compatible = "awinic,aw86927";
+		compatible = "awinic,aw86937", "awinic,aw86927";
 		reg = <0x5a>;
 		interrupts-extended = <&tlmm 99 IRQ_TYPE_EDGE_FALLING>;
 		reset-gpios = <&tlmm 72 GPIO_ACTIVE_LOW>;
@@ -1432,6 +1426,20 @@
 		bias-pull-up;
 	};
 
+	fan_pwm_default: fan-pwm-default-state {
+		pins = "gpio34";
+		function = "gcc_gp3";
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+
+	fan_pwm_sleep: fan-pwm-sleep-state {
+		pins = "gpio34";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-down;
+	};
+
 	hall_int_default: hall-int-default-state {
 		pins = "gpio152";
 		function = "gpio";
@@ -1582,6 +1590,9 @@
 		pinctrl-0 = <&bt_default>;
 		pinctrl-names = "default";
 
+		clocks = <&rpmhcc RPMH_RF_CLK1>;
+
+		vddio-supply = <&vreg_l7b_1p8>;
 		vddaon-supply = <&vreg_s3b_1p04>;
 		vddbtcxmx-supply = <&vreg_s3b_1p04>;
 		vddrfacmn-supply = <&vreg_s3b_1p04>;
@@ -1608,6 +1619,7 @@
 &ufs_mem_phy {
 	vdda-phy-supply = <&vreg_l1d_0p96>;
 	vdda-pll-supply = <&vreg_l4b_1p2>;
+	vdda-qref-supply = <&vreg_l2b_0p95>;
 
 	status = "okay";
 };

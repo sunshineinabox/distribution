@@ -1,0 +1,94 @@
+From: sunshineinabox <aqemail@gmail.com>
+Date: Mon, 28 Dec 2026 01:35:00 -0800
+Subject: [PATCH] drm/msm/adreno: enable IFPC and the vendor setup on the A735
+---
+diff --git a/drivers/gpu/drm/msm/adreno/a6xx_gmu.c b/drivers/gpu/drm/msm/adreno/a6xx_gmu.c
+--- a/drivers/gpu/drm/msm/adreno/a6xx_gmu.c
++++ b/drivers/gpu/drm/msm/adreno/a6xx_gmu.c
+@@ -1226,6 +1226,16 @@ static int a6xx_gmu_secure_init(struct a6xx_gpu *a6xx_gpu)
+ 	if (test_bit(GMU_STATUS_SECURE_INIT, &gmu->status))
+ 		return 0;
+ 
++	if (adreno_is_a735(adreno_gpu) && qcom_scm_is_available()) {
++		ret = qcom_scm_gpu_init_regs(QCOM_SCM_GPU_ALWAYS_EN_REQ |
++					     QCOM_SCM_GPU_BCL_EN_REQ);
++		if (ret && ret != -EOPNOTSUPP) {
++			dev_warn_once(gpu->dev->dev, "SCM call failed\n");
++			return ret;
++		}
++		goto done;
++	}
++
+ 	if (adreno_is_a750(adreno_gpu) || adreno_is_a8xx(adreno_gpu)) {
+ 		/*
+ 		 * Assume that if qcom scm isn't available, that whatever
+diff --git a/drivers/gpu/drm/msm/adreno/a6xx_gpu.c b/drivers/gpu/drm/msm/adreno/a6xx_gpu.c
+--- a/drivers/gpu/drm/msm/adreno/a6xx_gpu.c
++++ b/drivers/gpu/drm/msm/adreno/a6xx_gpu.c
+@@ -1397,6 +1397,10 @@ static int hw_init(struct msm_gpu *gpu)
+ 	} else if (adreno_is_a702(adreno_gpu)) {
+ 		/* Something to do with the HLSQ cluster */
+ 		gpu_write(gpu, REG_A6XX_CP_CHICKEN_DBG, BIT(24));
++	} else if (adreno_is_a735(adreno_gpu)) {
++		gpu_write(gpu, REG_A6XX_CP_CHICKEN_DBG, 0x1);
++		gpu_write(gpu, REG_A7XX_CP_BV_CHICKEN_DBG, 0x1);
++		gpu_write(gpu, REG_A7XX_CP_LPAC_CHICKEN_DBG, 0x1);
+ 	}
+ 
+ 	if (adreno_is_a690(adreno_gpu))
+diff --git a/drivers/gpu/drm/msm/adreno/a7xx_catalog.c b/drivers/gpu/drm/msm/adreno/a7xx_catalog.c
+--- a/drivers/gpu/drm/msm/adreno/a7xx_catalog.c
++++ b/drivers/gpu/drm/msm/adreno/a7xx_catalog.c
+@@ -464,7 +464,8 @@ static const struct adreno_info a7xx_gpus[] = {
+ 		.inactive_period = DRM_MSM_INACTIVE_PERIOD,
+ 		.quirks = ADRENO_QUIRK_HAS_CACHED_COHERENT |
+ 			  ADRENO_QUIRK_HAS_HW_APRIV |
+-			  ADRENO_QUIRK_PREEMPTION,
++			  ADRENO_QUIRK_PREEMPTION |
++			  ADRENO_QUIRK_IFPC,
+ 		.funcs = &a7xx_gpu_funcs,
+ 		.zapfw = "gen71100_zap.mbn",
+ 		.a6xx = &(const struct a6xx_info) {
+@@ -472,6 +473,7 @@ static const struct adreno_info a7xx_gpus[] = {
+ 			.protect = &a730_protect,
+ 			.pwrup_reglist = &a7xx_pwrup_reglist,
+ 			.dyn_pwrup_reglist = &a7xx_dyn_pwrup_reglist,
++			.ifpc_reglist = &a750_ifpc_reglist,
+ 			.gbif_cx = a640_gbif,
+ 			.gmu_chipid = 0x70b0000,
+ 			.gmu_cgc_mode = 0x00020202,
+@@ -487,7 +489,7 @@ static const struct adreno_info a7xx_gpus[] = {
+ 				{ /* sentinel */ },
+ 			},
+ 		},
+-		.preempt_record_size = 4192 * SZ_1K,
++		.preempt_record_size = 2196 * SZ_1K,
+ 	}, {
+ 		.chip_ids = ADRENO_CHIP_IDS(0x43030c00),
+ 		.family = ADRENO_7XX_GEN2,
+diff --git a/drivers/gpu/drm/msm/adreno/adreno_gpu.h b/drivers/gpu/drm/msm/adreno/adreno_gpu.h
+--- a/drivers/gpu/drm/msm/adreno/adreno_gpu.h
++++ b/drivers/gpu/drm/msm/adreno/adreno_gpu.h
+@@ -555,6 +555,11 @@ static inline int adreno_is_a730(struct adreno_gpu *gpu)
+ 	return gpu->info->chip_ids[0] == 0x07030001;
+ }
+ 
++static inline int adreno_is_a735(struct adreno_gpu *gpu)
++{
++	return gpu->info->chip_ids[0] == 0x43030b00;
++}
++
+ static inline int adreno_is_a740(struct adreno_gpu *gpu)
+ {
+ 	return gpu->info->chip_ids[0] == 0x43050a01;
+diff --git a/drivers/gpu/drm/msm/registers/adreno/a6xx.xml b/drivers/gpu/drm/msm/registers/adreno/a6xx.xml
+--- a/drivers/gpu/drm/msm/registers/adreno/a6xx.xml
++++ b/drivers/gpu/drm/msm/registers/adreno/a6xx.xml
+@@ -522,6 +522,7 @@ by a particular renderpass/blit.
+ 	<reg32 offset="0x0b29" name="CP_SQE_AC_STAT_ADDR" variants="A7XX"/>
+ 	<reg32 offset="0x0b2a" name="CP_SQE_AC_STAT_DATA" variants="A7XX"/>
+ 
++	<reg32 offset="0x0b30" name="CP_LPAC_CHICKEN_DBG" variants="A7XX"/>
+ 	<reg32 offset="0x0b31" name="CP_LPAC_APRIV_CNTL" variants="A7XX"/>
+ 	<reg32 offset="0x0b34" name="CP_LPAC_PROG_FIFO_SIZE" variants="A7XX"/>
+ 	<reg32 offset="0x0b35" name="CP_LPAC_ROQ_DBG_DATA" variants="A7XX"/>

@@ -1,0 +1,16 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2026 ROCKNIX (https://github.com/ROCKNIX)
+
+# With the Wi-Fi driver loaded, or its processor off, the SoC does not reach its deepest sleep state
+
+[ -d /sys/module/ath11k_ahb ] || exit 0
+grep -qs '^1' /sys/class/power_supply/*/online && exit 0
+
+timeout 5 modprobe -r ath11k_ahb ath11k
+[ -d /sys/module/ath11k_ahb ] && exit 0
+
+touch /run/.wifi_unloaded
+for RPROC in /sys/class/remoteproc/*; do
+  [ "$(cat "${RPROC}/name")" = "wpss" ] && echo start >"${RPROC}/state"
+done

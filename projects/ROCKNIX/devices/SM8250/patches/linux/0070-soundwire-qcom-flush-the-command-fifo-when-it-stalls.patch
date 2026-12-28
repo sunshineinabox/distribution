@@ -1,0 +1,44 @@
+From: sunshineinabox <aqemail@gmail.com>
+Date: Sun, 27 Dec 2026 07:30:00 +0000
+Subject: [PATCH] soundwire: qcom: flush the command FIFO when it stalls
+
+A command to a device that is not on the bus raises a command error and
+stops the command FIFO until it is flushed. Only the interrupt handler does
+that. When the handler itself is setting up newly attached devices, it waits
+on the stalled FIFO, and every register write until it returns is lost.
+
+On the AYN Odin this happens on every boot and leaves a WSA8810 speaker amp
+with part of its reset values.
+
+Flush the FIFO when a read gets no answer or the write FIFO does not drain.
+---
+--- a/drivers/soundwire/qcom.c
++++ b/drivers/soundwire/qcom.c
+@@ -400,6 +400,11 @@
+ 	return val;
+ }
+ 
++static void swrm_flush_cmd_fifo(struct qcom_swrm_ctrl *ctrl)
++{
++	ctrl->reg_write(ctrl, SWRM_CMD_FIFO_CMD, SWRM_CMD_FIFO_FLUSH);
++}
++
+ static int swrm_wait_for_rd_fifo_avail(struct qcom_swrm_ctrl *ctrl)
+ {
+ 	u32 fifo_outstanding_data, value;
+@@ -420,6 +425,7 @@
+ 
+ 	if (fifo_outstanding_data == 0) {
+ 		dev_err_ratelimited(ctrl->dev, "%s err read underflow\n", __func__);
++		swrm_flush_cmd_fifo(ctrl);
+ 		return -EIO;
+ 	}
+ 
+@@ -446,6 +452,7 @@
+ 
+ 	if (fifo_outstanding_cmds == ctrl->wr_fifo_depth) {
+ 		dev_err_ratelimited(ctrl->dev, "%s err write overflow\n", __func__);
++		swrm_flush_cmd_fifo(ctrl);
+ 		return -EIO;
+ 	}
+ 

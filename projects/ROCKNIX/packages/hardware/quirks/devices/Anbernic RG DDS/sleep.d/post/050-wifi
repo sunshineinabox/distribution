@@ -1,0 +1,17 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2026 ROCKNIX (https://github.com/ROCKNIX)
+
+. /etc/profile
+
+[ -e /run/.wifi_unloaded ] || exit 0
+rm -f /run/.wifi_unloaded
+
+for RPROC in /sys/class/remoteproc/*; do
+  [ "$(cat "${RPROC}/name")" = "wpss" ] && echo stop >"${RPROC}/state"
+done
+modprobe ath11k cold_boot_cal=0
+modprobe ath11k_ahb
+
+[ "$(get_setting wifi.enabled)" = "1" ] && rfkill unblock wifi
+exit 0

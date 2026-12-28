@@ -1,0 +1,15 @@
+From: sunshineinabox <aqemail@gmail.com>
+Date: Mon, 28 Dec 2026 01:20:00 -0800
+Subject: [PATCH] cpufreq: dt-platdev: block SM7675
+---
+diff --git a/drivers/cpufreq/cpufreq-dt-platdev.c b/drivers/cpufreq/cpufreq-dt-platdev.c
+--- a/drivers/cpufreq/cpufreq-dt-platdev.c
++++ b/drivers/cpufreq/cpufreq-dt-platdev.c
+@@ -182,6 +182,7 @@ static const struct of_device_id blocklist[] __initconst = {
+ 	{ .compatible = "qcom,sm7125", },
+ 	{ .compatible = "qcom,sm7225", },
+ 	{ .compatible = "qcom,sm7325", },
++	{ .compatible = "qcom,sm7675", },
+ 	{ .compatible = "qcom,sm8150", },
+ 	{ .compatible = "qcom,sm8250", },
+ 	{ .compatible = "qcom,sm8350", },
