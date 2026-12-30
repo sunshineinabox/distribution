@@ -3,7 +3,7 @@
 
 PKG_NAME="mt6785-connectivity"
 PKG_VERSION="da90ba9db76a004336f0e0b71acbf76fac39743d"
-PKG_SHA256="55e898bb4590a19914d99580922e75f859d6ab42c4a4714dfae4307a70ec89aa"
+PKG_SHA256="509ac96ffbf6e6b38183059cc4671c380559eaaddacb9ec3f4e3c9997bd81b30"
 PKG_LICENSE="GPL"
 PKG_SITE="https://github.com/sunshineinabox/mt6785-connectivity"
 PKG_URL="${PKG_SITE}/archive/${PKG_VERSION}.tar.gz"
