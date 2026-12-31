@@ -31,7 +31,7 @@ new file mode 100644
 index 0000000..cc1cf10
 --- /dev/null
 +++ b/ucm2/AYN/Odin/HiFi.conf
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,108 @@
 +SectionVerb {
 +
 +	EnableSequence [
@@ -66,6 +66,11 @@ index 0000000..cc1cf10
 +	Include.wcdspkd.File "/codecs/wcd934x/SpeakerDisableSeq.conf"
 +	Include.wsaspke.File "/codecs/wsa881x/SpeakerEnableSeq.conf"
 +	Include.wsaspkd.File "/codecs/wsa881x/SpeakerDisableSeq.conf"
++
++	EnableSequence [
++		cset "name='RX7 Digital Volume' 84"
++		cset "name='RX8 Digital Volume' 84"
++	]
 +
 +	Value {
 +		PlaybackPriority 100

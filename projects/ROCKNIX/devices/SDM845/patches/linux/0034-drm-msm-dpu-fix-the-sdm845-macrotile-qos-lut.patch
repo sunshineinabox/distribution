@@ -1,0 +1,21 @@
+From: sunshineinabox <aqemail@gmail.com>
+Subject: [PATCH] drm/msm/dpu: fix the SDM845 macrotile QoS LUT
+
+The default entry has one "3" too many. Use the vendor value,
+0x0011223344556677 (sdm845-sde.dtsi, qcom,sde-qos-lut-macrotile).
+
+Fixes: 25fdd5933e4c ("drm/msm: Add SDM845 DPU support")
+
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_catalog.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_catalog.c
+index f0c6e87..83ff4fe 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_catalog.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_catalog.c
+@@ -723,7 +723,7 @@ static const struct dpu_qos_lut_entry sdm845_qos_macrotile[] = {
+ 	{.fl = 12, .lut = 0x23344556677},
+ 	{.fl = 13, .lut = 0x223344556677},
+ 	{.fl = 14, .lut = 0x1223344556677},
+-	{.fl = 0, .lut = 0x112233344556677},
++	{.fl = 0, .lut = 0x0011223344556677},
+ };
+ 
+ static const struct dpu_qos_lut_entry sc7180_qos_macrotile[] = {

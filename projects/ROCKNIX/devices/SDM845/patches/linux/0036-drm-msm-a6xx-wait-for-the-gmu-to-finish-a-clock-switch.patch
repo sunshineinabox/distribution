@@ -1,0 +1,35 @@
+From: sunshineinabox <aqemail@gmail.com>
+Subject: [PATCH] drm/msm/a6xx: wait for the GMU to finish a clock switch
+
+On A630 and A618, a clock vote that arrives while the GMU is still
+switching can hang the GPU. Have the GMU acknowledge a vote once the switch
+is done, except for the first vote after a resume, which leaves the GPU at
+a very low clock if it waits.
+
+diff --git a/drivers/gpu/drm/msm/adreno/a6xx_gmu.c b/drivers/gpu/drm/msm/adreno/a6xx_gmu.c
+index 161b360..1b132a5 100644
+--- a/drivers/gpu/drm/msm/adreno/a6xx_gmu.c
++++ b/drivers/gpu/drm/msm/adreno/a6xx_gmu.c
+@@ -162,10 +162,13 @@ void a6xx_gmu_set_freq(struct msm_gpu *gpu, struct dev_pm_opp *opp,
+ 	u32 perf_index;
+ 	u32 bw_index = 0;
+ 	unsigned long gpu_freq;
++	bool first;
+ 	int ret = 0;
+ 
+ 	gpu_freq = dev_pm_opp_get_freq(opp);
+ 
++	first = !gmu->freq;
++
+ 	if (gpu_freq == gmu->freq)
+ 		return;
+ 
+@@ -226,7 +229,7 @@ void a6xx_gmu_set_freq(struct msm_gpu *gpu, struct dev_pm_opp *opp,
+ 		return;
+ 	}
+ 
+-	gmu_write(gmu, REG_A6XX_GMU_DCVS_ACK_OPTION, 0);
++	gmu_write(gmu, REG_A6XX_GMU_DCVS_ACK_OPTION, !first);
+ 
+ 	gmu_write(gmu, REG_A6XX_GMU_DCVS_PERF_SETTING,
+ 			((3 & 0xf) << 28) | perf_index);

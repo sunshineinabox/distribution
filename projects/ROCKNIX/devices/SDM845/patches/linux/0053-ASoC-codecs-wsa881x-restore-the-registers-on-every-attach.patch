@@ -1,0 +1,98 @@
+From: sunshineinabox <aqemail@gmail.com>
+Subject: [PATCH] ASoC: codecs: wsa881x: restore the registers on every attach
+
+An amp that lost power comes back with its reset values, and a runtime
+resume can run before the bus has seen it leave. Sync the cache on every
+attach, and wait in runtime suspend until the amp has left the bus.
+
+diff --git a/sound/soc/codecs/wsa881x.c b/sound/soc/codecs/wsa881x.c
+index cae094b..18f88d7 100644
+--- a/sound/soc/codecs/wsa881x.c
++++ b/sound/soc/codecs/wsa881x.c
+@@ -7,6 +7,9 @@
+ #include <linux/module.h>
+ #include <linux/regmap.h>
+ #include <linux/slab.h>
++#include <linux/cleanup.h>
++#include <linux/iopoll.h>
++#include <linux/mutex.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/soundwire/sdw.h>
+ #include <linux/soundwire/sdw_registers.h>
+@@ -196,6 +199,7 @@
+ #define WSA881X_OCP_CTL_TEMP_CELSIUS 25
+ #define WSA881X_OCP_CTL_POLL_TIMER_SEC 60
+ #define WSA881X_PROBE_TIMEOUT 1000
++#define WSA881X_DETACH_TIMEOUT_US 100000
+ 
+ #define WSA881X_PA_GAIN_TLV(xname, reg, shift, max, invert, tlv_array) \
+ 	SOC_SINGLE_EXT_TLV(xname, reg, shift, max, invert, \
+@@ -673,6 +677,8 @@ struct wsa881x_priv {
+ 	struct gpio_desc *sd_n;
+ 	int active_ports;
+ 	bool hw_init;
++	struct mutex sync_lock;	/* protects powered and the cache sync */
++	bool powered;
+ 	bool port_prepared[WSA881X_MAX_SWR_PORTS];
+ 	bool port_enable[WSA881X_MAX_SWR_PORTS];
+ 	bool stream_open;
+@@ -725,6 +731,14 @@ static void wsa881x_init(struct wsa881x_priv *wsa881x)
+ 	regmap_update_bits(rm, WSA881X_BONGO_RESRV_REG1, 0xFF, 0xB2);
+ 	regmap_update_bits(rm, WSA881X_BONGO_RESRV_REG2, 0xFF, 0x05);
+ 
++	scoped_guard(mutex, &wsa881x->sync_lock) {
++		if (wsa881x->powered) {
++			regcache_mark_dirty(rm);
++			if (regcache_sync(rm))
++				dev_err(wsa881x->dev, "Failed to restore the registers\n");
++		}
++	}
++
+ 	wsa881x->hw_init = true;
+ }
+ 
+@@ -1135,6 +1149,9 @@ static int wsa881x_probe(struct sdw_slave *pdev,
+ 	if (!wsa881x)
+ 		return -ENOMEM;
+ 
++	mutex_init(&wsa881x->sync_lock);
++	wsa881x->powered = true;
++
+ 	/*
+ 	 * The powerdown GPIO may be shared between several amplifiers. Request
+ 	 * it asserted, so the shared GPIO proxy treats powerdown as the default
+@@ -1183,11 +1200,21 @@ static int wsa881x_runtime_suspend(struct device *dev)
+ {
+ 	struct regmap *regmap = dev_get_regmap(dev, NULL);
+ 	struct wsa881x_priv *wsa881x = dev_get_drvdata(dev);
++	enum sdw_slave_status status;
+ 
+ 	gpiod_set_value_cansleep(wsa881x->sd_n, 1);
+ 
+-	regcache_cache_only(regmap, true);
+-	regcache_mark_dirty(regmap);
++	scoped_guard(mutex, &wsa881x->sync_lock) {
++		wsa881x->powered = false;
++		regcache_cache_only(regmap, true);
++		regcache_mark_dirty(regmap);
++	}
++
++	if (wsa881x->sd_n)
++		read_poll_timeout(READ_ONCE, status,
++				  status == SDW_SLAVE_UNATTACHED,
++				  1000, WSA881X_DETACH_TIMEOUT_US, false,
++				  wsa881x->slave->status);
+ 
+ 	return 0;
+ }
+@@ -1207,8 +1234,10 @@ static int wsa881x_runtime_resume(struct device *dev)
+ 		return ret;
+ 	}
+ 
++	guard(mutex)(&wsa881x->sync_lock);
+ 	regcache_cache_only(regmap, false);
+ 	ret = regcache_sync(regmap);
++	wsa881x->powered = !ret;
+ 	if (ret) {
+ 		regcache_cache_only(regmap, true);
+ 		regcache_mark_dirty(regmap);

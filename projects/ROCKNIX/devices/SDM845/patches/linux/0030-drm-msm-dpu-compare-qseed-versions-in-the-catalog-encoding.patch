@@ -1,0 +1,83 @@
+From: sunshineinabox <aqemail@gmail.com>
+Subject: [PATCH] drm/msm/dpu: compare QSEED versions in the catalog encoding
+
+The catalog stores scaler versions as (major << 16) | minor, but the scaler
+code compares against the hardware register's encoding. SDM845's 1.3 was
+taken for a 3.x scaler and got the wrong LUT writer and preload.
+
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_catalog.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_catalog.c
+index 9a993cd..f0c6e87 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_catalog.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_catalog.c
+@@ -226,8 +226,6 @@ static const u32 wb2_formats_rgb_yuv[] = {
+  * SSPP sub blocks config
+  *************************************************************/
+ 
+-#define SSPP_SCALER_VER(maj, min) (((maj) << 16) | (min))
+-
+ /* SSPP common configuration */
+ #define _VIG_SBLK(scaler_ver) \
+ 	{ \
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_catalog.h b/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_catalog.h
+index f45faf8..3b3b530 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_catalog.h
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_catalog.h
+@@ -163,13 +163,14 @@ enum {
+ 	u32 base; \
+ 	u32 len
+ 
++#define SSPP_SCALER_VER(maj, min) (((maj) << 16) | (min))
++
+ /**
+  * struct dpu_scaler_blk: Scaler information
+  * @name: string name for debug purposes
+  * @base: offset of this sub-block relative to the block offset
+  * @len: register block length of this sub-block
+- * @version: qseed block revision, on QSEED3+ platforms this is the value of
+- *           scaler_blk.base + QSEED3_HW_VERSION registers.
++ * @version: qseed block revision, SSPP_SCALER_VER(major, minor)
+  */
+ struct dpu_scaler_blk {
+ 	char name[DPU_HW_BLK_NAME_LEN];
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_util.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_util.c
+index c7a5f4a..6c5968d 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_util.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_util.c
+@@ -329,13 +329,13 @@ void dpu_hw_setup_scaler3(struct dpu_hw_blk_reg_map *c,
+ 	}
+ 
+ 	if (scaler3_cfg->lut_flag) {
+-		if (scaler_version < 0x2004)
++		if (scaler_version < SSPP_SCALER_VER(2, 4))
+ 			_dpu_hw_setup_scaler3_lut(c, scaler3_cfg, scaler_offset);
+ 		else
+ 			_dpu_hw_setup_scaler3lite_lut(c, scaler3_cfg, scaler_offset);
+ 	}
+ 
+-	if (scaler_version == 0x1002) {
++	if (scaler_version == SSPP_SCALER_VER(1, 2)) {
+ 		phase_init =
+ 			((scaler3_cfg->init_phase_x[0] & 0x3F) << 0) |
+ 			((scaler3_cfg->init_phase_y[0] & 0x3F) << 8) |
+@@ -379,7 +379,7 @@ end:
+ 
+ 	if (format && format->alpha_enable) {
+ 		op_mode |= BIT(10);
+-		if (scaler_version == 0x1002)
++		if (scaler_version == SSPP_SCALER_VER(1, 2))
+ 			op_mode |= (scaler3_cfg->alpha_filter_cfg & 0x1) << 30;
+ 		else
+ 			op_mode |= (scaler3_cfg->alpha_filter_cfg & 0x3) << 29;
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_plane.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_plane.c
+index 261fabf..e06b226 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_plane.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_plane.c
+@@ -467,7 +467,7 @@ static void _dpu_plane_setup_scaler3(struct dpu_hw_sspp *pipe_hw,
+ 			scale_cfg->src_height[i] /= chroma_subsmpl_v;
+ 		}
+ 
+-		if (pipe_hw->cap->sblk->scaler_blk.version >= 0x3000) {
++		if (pipe_hw->cap->sblk->scaler_blk.version >= SSPP_SCALER_VER(3, 0)) {
+ 			scale_cfg->preload_x[i] = DPU_QSEED4_DEFAULT_PRELOAD_H;
+ 			scale_cfg->preload_y[i] = DPU_QSEED4_DEFAULT_PRELOAD_V;
+ 		} else {

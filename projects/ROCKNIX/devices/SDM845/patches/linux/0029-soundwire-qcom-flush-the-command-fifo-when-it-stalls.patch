@@ -1,0 +1,40 @@
+From: sunshineinabox <aqemail@gmail.com>
+Subject: [PATCH] soundwire: qcom: flush the command FIFO when it stalls
+
+A command that no device answers stops the command FIFO until it is
+flushed. Only the interrupt handler does that, and it can be the one that
+is waiting while it sets up newly attached devices. Flush the FIFO when a
+read gets no answer or the write FIFO does not drain.
+
+diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
+index c5e48e8..962636d 100644
+--- a/drivers/soundwire/qcom.c
++++ b/drivers/soundwire/qcom.c
+@@ -399,6 +399,11 @@ static u32 swrm_get_packed_reg_val(u8 *cmd_id, u8 cmd_data,
+ 	return val;
+ }
+ 
++static void swrm_flush_cmd_fifo(struct qcom_swrm_ctrl *ctrl)
++{
++	ctrl->reg_write(ctrl, SWRM_CMD_FIFO_CMD, SWRM_CMD_FIFO_FLUSH);
++}
++
+ static int swrm_wait_for_rd_fifo_avail(struct qcom_swrm_ctrl *ctrl)
+ {
+ 	u32 fifo_outstanding_data, value;
+@@ -419,6 +424,7 @@ static int swrm_wait_for_rd_fifo_avail(struct qcom_swrm_ctrl *ctrl)
+ 
+ 	if (fifo_outstanding_data == 0) {
+ 		dev_err_ratelimited(ctrl->dev, "%s err read underflow\n", __func__);
++		swrm_flush_cmd_fifo(ctrl);
+ 		return -EIO;
+ 	}
+ 
+@@ -445,6 +451,7 @@ static int swrm_wait_for_wr_fifo_avail(struct qcom_swrm_ctrl *ctrl)
+ 
+ 	if (fifo_outstanding_cmds == ctrl->wr_fifo_depth) {
+ 		dev_err_ratelimited(ctrl->dev, "%s err write overflow\n", __func__);
++		swrm_flush_cmd_fifo(ctrl);
+ 		return -EIO;
+ 	}
+ 

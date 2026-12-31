@@ -1,4 +1,4 @@
-From 9420317512f471cf06407ac4dd7e0bb55cae5b6a Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Casey Connolly <casey.connolly@linaro.org>
 Date: Fri, 30 Apr 2021 09:00:42 +0530
 Subject: [PATCH] arm64: dts: qcom: pmi8998: Introduce SPMI haptics
@@ -12,7 +12,7 @@ Signed-off-by: David Heidelberg <david@ixit.cz>
  1 file changed, 16 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/qcom/pmi8998.dtsi b/arch/arm64/boot/dts/qcom/pmi8998.dtsi
-index cd3f0790fd42..7d672dc9389a 100644
+index cd3f0790f..7d672dc93 100644
 --- a/arch/arm64/boot/dts/qcom/pmi8998.dtsi
 +++ b/arch/arm64/boot/dts/qcom/pmi8998.dtsi
 @@ -1,5 +1,6 @@
@@ -43,6 +43,3 @@ index cd3f0790fd42..7d672dc9389a 100644
 +		};
  	};
  };
--- 
-GitLab
-

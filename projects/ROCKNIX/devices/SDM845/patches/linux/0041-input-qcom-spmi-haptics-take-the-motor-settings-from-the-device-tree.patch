@@ -1,0 +1,154 @@
+From: sunshineinabox <aqemail@gmail.com>
+Subject: [PATCH] input: qcom-spmi-haptics: take the motor settings from the device tree
+
+Read the brake pattern as u32 cells, take the current limit and short
+circuit debounce from the device tree, and keep the module off once a short
+circuit persists.
+
+diff --git a/drivers/input/misc/qcom-spmi-haptics.c b/drivers/input/misc/qcom-spmi-haptics.c
+index a12788fc3..ddc6a449d 100644
+--- a/drivers/input/misc/qcom-spmi-haptics.c
++++ b/drivers/input/misc/qcom-spmi-haptics.c
+@@ -155,12 +155,14 @@ enum hap_play_control {
+  * @sc_irq: Short circuit irq.
+  * @last_sc_time: Time since the short circuit IRQ last fired.
+  * @sc_count: Number of times the short circuit IRQ has fired in this interval.
++ * @perm_disable: A short circuit persisted; the module stays off.
+  * @actuator_type: The type of actuator in use.
+  * @wave_shape: The shape of the waves to use (sine or square).
+  * @play_mode: The play mode to use (direct, buffer, pwm, audio).
+  * @magnitude: The strength we should be playing at.
+  * @vmax: Max voltage to use when playing.
+  * @current_limit: The current limit for this hardware (400mA or 800mA).
++ * @sc_deb_cycles: Short circuit debounce in clock cycles (0, 8, 16, 32).
+  * @play_wave_rate: The wave rate to use for this hardware.
+  * @wave_samp: The array of wave samples to write for buffer mode.
+  * @brake_pat: The pattern to apply when braking.
+@@ -180,6 +182,7 @@ struct spmi_haptics {
+ 	int sc_irq;
+ 	ktime_t last_sc_time;
+ 	u8 sc_count;
++	bool perm_disable;
+ 
+ 	u8 actuator_type;
+ 	u8 wave_shape;
+@@ -187,10 +190,11 @@ struct spmi_haptics {
+ 	int magnitude;
+ 	u32 vmax;
+ 	u32 current_limit;
++	u32 sc_deb_cycles;
+ 	u32 play_wave_rate;
+ 
+ 	u32 wave_samp[HAP_WAVE_SAMP_SET_LEN];
+-	u8 brake_pat[HAP_BRAKE_PAT_LEN];
++	u32 brake_pat[HAP_BRAKE_PAT_LEN];
+ 
+ 	struct mutex play_lock;
+ };
+@@ -326,6 +330,21 @@ static int spmi_haptics_write_current_limit(struct spmi_haptics *haptics)
+ 			HAP_ILIM_SEL_MASK, haptics->current_limit);
+ }
+ 
++static int spmi_haptics_write_sc_deb(struct spmi_haptics *haptics)
++{
++	u32 cycles = haptics->sc_deb_cycles;
++	u8 val = 0;
++
++	if (cycles) {
++		cycles = clamp_t(u32, cycles, HAP_DEF_SC_DEB_CYCLES,
++				 HAP_SC_DEB_CYCLES_MAX);
++		val = ilog2(cycles / HAP_DEF_SC_DEB_CYCLES) + 1;
++	}
++
++	return spmi_haptics_write_masked(haptics, haptics->base + HAP_SC_DEB_REG,
++					 HAP_SC_DEB_MASK, val);
++}
++
+ static int spmi_haptics_write_play_mode(struct spmi_haptics *haptics)
+ {
+ 	u8 val = 0;
+@@ -504,6 +523,7 @@ static irqreturn_t spmi_haptics_sc_irq_handler(int irq, void *data)
+ 		ret = spmi_haptics_module_enable(haptics, false);
+ 		if (ret < 0)
+ 			dev_err(haptics->dev, "Error disabling module, rc=%d\n", ret);
++		haptics->perm_disable = true;
+ 	}
+ 
+ 	return IRQ_HANDLED;
+@@ -562,9 +582,7 @@ static int spmi_haptics_init(struct spmi_haptics *haptics)
+ 	if (ret < 0)
+ 		return ret;
+ 
+-	// Configure the debounce for short-circuit detection.
+-	ret = spmi_haptics_write_masked(haptics, haptics->base + HAP_SC_DEB_REG,
+-			HAP_SC_DEB_MASK, HAP_SC_DEB_CYCLES_MAX);
++	ret = spmi_haptics_write_sc_deb(haptics);
+ 	if (ret < 0)
+ 		return ret;
+ 
+@@ -643,7 +661,7 @@ static int spmi_haptics_enable(struct spmi_haptics *haptics)
+ 	int ret;
+ 
+ 	mutex_lock(&haptics->play_lock);
+-	if (haptics->sc_count > SC_MAX_COUNT) {
++	if (haptics->perm_disable) {
+ 		dev_err(haptics->dev, "Can't play while in short circuit");
+ 		ret = -1;
+ 		goto out;
+@@ -800,6 +818,9 @@ static int spmi_haptics_probe(struct platform_device *pdev)
+ 	if (!haptics->regmap)
+ 		return -ENODEV;
+ 
++	mutex_init(&haptics->play_lock);
++	INIT_WORK(&haptics->work, spmi_haptics_work);
++
+ 	node = pdev->dev.of_node;
+ 
+ 	haptics->dev = &pdev->dev;
+@@ -866,12 +887,8 @@ static int spmi_haptics_probe(struct platform_device *pdev)
+ 		haptics->wave_shape = val;
+ 	}
+ 
+-	haptics->brake_pat[0] = 0x3;
+-	haptics->brake_pat[1] = 0x3;
+-	haptics->brake_pat[2] = 0x2;
+-	haptics->brake_pat[3] = 0x1;
+-
+-	ret = of_property_read_u8_array(node, "qcom,brake-pattern", haptics->brake_pat, 4);
++	ret = of_property_read_u32_array(node, "qcom,brake-pattern",
++					 haptics->brake_pat, HAP_BRAKE_PAT_LEN);
+ 	if (ret < 0 && ret != -EINVAL) {
+ 		dev_err(&pdev->dev, "qcom,brake-pattern is invalid, ret = %d\n", ret);
+ 		goto register_fail;
+@@ -880,14 +897,21 @@ static int spmi_haptics_probe(struct platform_device *pdev)
+ 	haptics->boost =
+ 		devm_gpiod_get_optional(haptics->dev, "qcom,boost", GPIOD_OUT_HIGH);
+ 	if (IS_ERR(haptics->boost)) {
+-		ret = PTR_ERR(haptics->boost);
+-		dev_warn(haptics->dev, "Unable to get boost gpio: %d\n", ret);
++		ret = dev_err_probe(haptics->dev, PTR_ERR(haptics->boost),
++				    "Unable to get boost gpio\n");
++		goto register_fail;
+ 	}
+ 
+ 	if (haptics->boost)
+ 		gpiod_set_value_cansleep(haptics->boost, 1);
+ 
+ 	haptics->current_limit = HAP_ILIM_400_MA;
++	ret = of_property_read_u32(node, "qcom,ilim-ma", &val);
++	if (!ret && val >= 800)
++		haptics->current_limit = HAP_ILIM_800_MA;
++
++	haptics->sc_deb_cycles = HAP_DEF_SC_DEB_CYCLES;
++	of_property_read_u32(node, "qcom,sc-dbc-cycles", &haptics->sc_deb_cycles);
+ 
+ 	for (i = 0; i < HAP_WAVE_SAMP_LEN; i++)
+ 		haptics->wave_samp[i] = HAP_WF_SAMP_MAX;
+@@ -905,7 +929,6 @@ static int spmi_haptics_probe(struct platform_device *pdev)
+ 	if (!input_dev)
+ 		return -ENOMEM;
+ 
+-	INIT_WORK(&haptics->work, spmi_haptics_work);
+ 	haptics->haptics_input_dev = input_dev;
+ 
+ 	input_dev->name = "spmi_haptics";

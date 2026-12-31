@@ -1,28 +1,7 @@
-From bbc7d09036e0a8032939a4ab1dd98c5405337d85 Mon Sep 17 00:00:00 2001
-From: Caleb Connolly <caleb@connolly.tech>
-Date: Fri, 30 Apr 2021 08:58:31 +0530
-Subject: [PATCH] input: add Qualcomm SPMI haptics driver
-
-Add support for the haptics found in pmi8998 and related PMICs.
-Based on the ff-memless interface. Currently this driver provides
-a partial implementation of hardware features.
-
-This driver only supports LRAs (Linear Resonant Actuators) in the "buffer"
-mode with a single wave pattern.
-
-Signed-off-by: Caleb Connolly <caleb@connolly.tech>
----
- drivers/input/misc/Kconfig             |  12 +
- drivers/input/misc/Makefile            |   1 +
- drivers/input/misc/qcom-spmi-haptics.c | 979 +++++++++++++++++++++++++
- 3 files changed, 992 insertions(+)
- create mode 100644 drivers/input/misc/qcom-spmi-haptics.c
-
-diff --git a/drivers/input/misc/Kconfig b/drivers/input/misc/Kconfig
-index 94a753fcb64f..30fae603f5d1 100644
---- a/drivers/input/misc/Kconfig
-+++ b/drivers/input/misc/Kconfig
-@@ -236,6 +236,18 @@ config INPUT_PMIC8XXX_PWRKEY
+diff -rupbN linux.orig/drivers/input/misc/Kconfig linux/drivers/input/misc/Kconfig
+--- linux.orig/drivers/input/misc/Kconfig	2024-11-29 14:02:16.843088116 +0000
++++ linux/drivers/input/misc/Kconfig	2024-11-29 21:44:33.960672692 +0000
+@@ -214,6 +214,18 @@ config INPUT_PMIC8XXX_PWRKEY
  	  To compile this driver as a module, choose M here: the
  	  module will be called pmic8xxx-pwrkey.
  
@@ -41,36 +20,33 @@ index 94a753fcb64f..30fae603f5d1 100644
  config INPUT_SPARCSPKR
  	tristate "SPARC Speaker support"
  	depends on PCI && SPARC64
-diff --git a/drivers/input/misc/Makefile b/drivers/input/misc/Makefile
-index 415fc4e2918b..a6bdf73d1349 100644
---- a/drivers/input/misc/Makefile
-+++ b/drivers/input/misc/Makefile
-@@ -71,6 +71,7 @@ obj-$(CONFIG_INPUT_POWERMATE)		+= powermate.o
- obj-$(CONFIG_INPUT_PWM_BEEPER)		+= pwm-beeper.o
- obj-$(CONFIG_INPUT_PWM_VIBRA)		+= pwm-vibra.o
- obj-$(CONFIG_INPUT_QNAP_MCU)		+= qnap-mcu-input.o
-+obj-$(CONFIG_INPUT_QCOM_SPMI_HAPTICS)	+= qcom-spmi-haptics.o
- obj-$(CONFIG_INPUT_RAVE_SP_PWRBUTTON)	+= rave-sp-pwrbutton.o
- obj-$(CONFIG_INPUT_RB532_BUTTON)	+= rb532_button.o
- obj-$(CONFIG_INPUT_REGULATOR_HAPTIC)	+= regulator-haptic.o
-diff --git a/drivers/input/misc/qcom-spmi-haptics.c b/drivers/input/misc/qcom-spmi-haptics.c
-new file mode 100644
-index 000000000000..1d453a4a6174
---- /dev/null
-+++ b/drivers/input/misc/qcom-spmi-haptics.c
-@@ -0,0 +1,979 @@
+diff -rupbN linux.orig/drivers/input/misc/Makefile linux/drivers/input/misc/Makefile
+--- linux.orig/drivers/input/misc/Makefile	2024-11-29 14:02:16.843088116 +0000
++++ linux/drivers/input/misc/Makefile	2024-11-29 21:45:16.273712455 +0000
+@@ -41,6 +41,7 @@ obj-$(CONFIG_INPUT_DRV2667_HAPTICS)	+= d
+ obj-$(CONFIG_INPUT_GPIO_BEEPER)		+= gpio-beeper.o
+ obj-$(CONFIG_INPUT_GPIO_DECODER)	+= gpio_decoder.o
+ obj-$(CONFIG_INPUT_GPIO_VIBRA)		+= gpio-vibra.o
++obj-$(CONFIG_INPUT_QCOM_SPMI_HAPTICS) 	+= qcom-spmi-haptics.o
+ obj-$(CONFIG_INPUT_HISI_POWERKEY)	+= hisi_powerkey.o
+ obj-$(CONFIG_HP_SDC_RTC)		+= hp_sdc_rtc.o
+ obj-$(CONFIG_INPUT_IBM_PANEL)		+= ibm-panel.o
+diff -rupbN linux.orig/drivers/input/misc/qcom-spmi-haptics.c linux/drivers/input/misc/qcom-spmi-haptics.c
+--- linux.orig/drivers/input/misc/qcom-spmi-haptics.c	1970-01-01 00:00:00.000000000 +0000
++++ linux/drivers/input/misc/qcom-spmi-haptics.c	2024-11-29 21:45:59.490775781 +0000
+@@ -0,0 +1,990 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Copyright (c) 2021, Caleb Connolly <caleb@connolly.tech>
 + * Qualcomm QPMI haptics driver for pmi8998 and related PMICs.
 + */
-+
 +#include <dt-bindings/input/qcom,spmi-haptics.h>
 +
 +#include <linux/atomic.h>
 +#include <linux/bits.h>
 +#include <linux/bitfield.h>
 +#include <linux/errno.h>
++#include <linux/gpio/consumer.h>
 +#include <linux/input.h>
 +#include <linux/interrupt.h>
 +#include <linux/kernel.h>
@@ -84,7 +60,6 @@ index 000000000000..1d453a4a6174
 +#include <linux/slab.h>
 +#include <linux/time.h>
 +#include <linux/types.h>
-+
 +
 +#define HAP_STATUS_1_REG		0x0A
 +#define HAP_BUSY_BIT			BIT(1)
@@ -232,6 +207,7 @@ index 000000000000..1d453a4a6174
 +	struct device *dev;
 +	struct regmap *regmap;
 +	struct input_dev *haptics_input_dev;
++	struct gpio_desc *boost;
 +	struct work_struct work;
 +	u32 base;
 +
@@ -882,11 +858,6 @@ index 000000000000..1d453a4a6174
 +	haptics->actuator_type = HAP_TYPE_LRA;
 +	ret = of_property_read_u32(node, "qcom,actuator-type", &val);
 +	if (!ret) {
-+		if (val != HAP_TYPE_LRA) {
-+			dev_err(&pdev->dev, "qcom,actuator-type (%d) isn't supported\n", val);
-+			ret = -EINVAL;
-+			goto register_fail;
-+		}
 +		haptics->actuator_type = val;
 +	}
 +
@@ -935,6 +906,16 @@ index 000000000000..1d453a4a6174
 +		dev_err(&pdev->dev, "qcom,brake-pattern is invalid, ret = %d\n", ret);
 +		goto register_fail;
 +	}
++
++	haptics->boost =
++		devm_gpiod_get_optional(haptics->dev, "qcom,boost", GPIOD_OUT_HIGH);
++	if (IS_ERR(haptics->boost)) {
++		ret = PTR_ERR(haptics->boost);
++		dev_warn(haptics->dev, "Unable to get boost gpio: %d\n", ret);
++	}
++
++	if (haptics->boost)
++		gpiod_set_value_cansleep(haptics->boost, 1);
 +
 +	haptics->current_limit = HAP_ILIM_400_MA;
 +
@@ -1006,6 +987,9 @@ index 000000000000..1d453a4a6174
 +	cancel_work_sync(&haptics->work);
 +	mutex_destroy(&haptics->play_lock);
 +	input_unregister_device(haptics->haptics_input_dev);
++
++	if (haptics->boost)
++		gpiod_set_value_cansleep(haptics->boost, 0);
 +}
 +
 +static void spmi_haptics_shutdown(struct platform_device *pdev)
@@ -1015,6 +999,9 @@ index 000000000000..1d453a4a6174
 +	cancel_work_sync(&haptics->work);
 +
 +	spmi_haptics_disable(haptics);
++
++	if (haptics->boost)
++		gpiod_set_value_cansleep(haptics->boost, 0);
 +}
 +
 +static const struct of_device_id spmi_haptics_match_table[] = {
@@ -1036,8 +1023,40 @@ index 000000000000..1d453a4a6174
 +module_platform_driver(spmi_haptics_driver);
 +
 +MODULE_DESCRIPTION("spmi haptics driver using ff-memless framework");
-+MODULE_LICENSE("GPL");
-+MODULE_AUTHOR("Casey Connolly <casey@connolly.tech>");
--- 
-GitLab
-
++MODULE_LICENSE("GPL v2");
++MODULE_AUTHOR("Caleb Connolly <caleb@connolly.tech>");
+diff -rupbN linux.orig/include/dt-bindings/input/qcom,spmi-haptics.h linux/include/dt-bindings/input/qcom,spmi-haptics.h
+--- linux.orig/include/dt-bindings/input/qcom,spmi-haptics.h	1970-01-01 00:00:00.000000000 +0000
++++ linux/include/dt-bindings/input/qcom,spmi-haptics.h	2024-11-29 21:49:24.035823749 +0000
+@@ -0,0 +1,31 @@
++/*
++ * This header provides constants for pmi8998 SPMI haptics options.
++ */
++
++#ifndef _DT_BINDINGS_QCOM_PMIC_SPMI_HAPTICS_
++#define _DT_BINDINGS_QCOM_PMIC_SPMI_HAPTICS_
++
++// Actuator types
++#define HAP_TYPE_LRA		0
++#define HAP_TYPE_ERM		1
++
++// LRA Wave type
++#define HAP_WAVE_SINE		0
++#define HAP_WAVE_SQUARE		1
++
++// Play modes
++#define HAP_PLAY_DIRECT		0
++#define HAP_PLAY_BUFFER		1
++#define HAP_PLAY_AUDIO		2
++#define HAP_PLAY_PWM		3
++
++#define HAP_PLAY_MAX		HAP_PLAY_PWM
++
++// Auto resonance type
++#define HAP_AUTO_RES_NONE	0
++#define HAP_AUTO_RES_ZXD	1
++#define HAP_AUTO_RES_QWD	2
++#define HAP_AUTO_RES_MAX_QWD	3
++#define HAP_AUTO_RES_ZXD_EOP	4
++
++#endif /* _DT_BINDINGS_QCOM_PMIC_SPMI_HAPTICS_ */

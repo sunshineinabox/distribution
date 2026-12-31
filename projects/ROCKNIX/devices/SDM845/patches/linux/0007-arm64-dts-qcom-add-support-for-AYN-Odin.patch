@@ -17,24 +17,14 @@ this way.
 Co-developed-by: Teguh Sobirin <teguh@sobir.in>
 Signed-off-by: Teguh Sobirin <teguh@sobir.in>
 Signed-off-by: Anton Bambura <jenneron@protonmail.com>
----
- arch/arm64/boot/dts/qcom/Makefile             |    2 +
- .../boot/dts/qcom/sdm845-ayn-odin-common.dtsi | 1289 +++++++++++++++++
- .../boot/dts/qcom/sdm845-ayn-odin-m0.dts      |   57 +
- .../boot/dts/qcom/sdm845-ayn-odin-m2.dts      |   57 +
- arch/arm64/boot/dts/qcom/sdm845.dtsi          |    2 +-
- 5 files changed, 1418 insertions(+), 1 deletion(-)
- create mode 100644 arch/arm64/boot/dts/qcom/sdm845-ayn-odin-common.dtsi
- create mode 100644 arch/arm64/boot/dts/qcom/sdm845-ayn-odin-m0.dts
- create mode 100644 arch/arm64/boot/dts/qcom/sdm845-ayn-odin-m2.dts
 
 diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
-index 557be6fd56d7..4561f1c3c806 100644
+index 1c86e7e..6b7eebd 100644
 --- a/arch/arm64/boot/dts/qcom/Makefile
 +++ b/arch/arm64/boot/dts/qcom/Makefile
-@@ -303,6 +303,8 @@ dtb-$(CONFIG_ARCH_QCOM)	+= sdm632-motorola-ocean.dtb
- dtb-$(CONFIG_ARCH_QCOM)	+= sdm636-sony-xperia-ganges-mermaid.dtb
+@@ -312,6 +312,8 @@ dtb-$(CONFIG_ARCH_QCOM)	+= sdm636-sony-xperia-ganges-mermaid.dtb
  dtb-$(CONFIG_ARCH_QCOM)	+= sdm660-xiaomi-lavender.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sdm670-google-bonito-tianma.dtb
  dtb-$(CONFIG_ARCH_QCOM)	+= sdm670-google-sargo.dtb
 +dtb-$(CONFIG_ARCH_QCOM)	+= sdm845-ayn-odin-m0.dtb
 +dtb-$(CONFIG_ARCH_QCOM)	+= sdm845-ayn-odin-m2.dtb
@@ -43,10 +33,10 @@ index 557be6fd56d7..4561f1c3c806 100644
  sdm845-db845c-navigation-mezzanine-dtbs	:= sdm845-db845c.dtb sdm845-db845c-navigation-mezzanine.dtbo
 diff --git a/arch/arm64/boot/dts/qcom/sdm845-ayn-odin-common.dtsi b/arch/arm64/boot/dts/qcom/sdm845-ayn-odin-common.dtsi
 new file mode 100644
-index 000000000000..cd67aeaabae0
+index 0000000..68e1798
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/sdm845-ayn-odin-common.dtsi
-@@ -0,0 +1,1289 @@
+@@ -0,0 +1,1302 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Copyright (c) 2022, Teguh Sobirin.
@@ -84,7 +74,6 @@ index 000000000000..cd67aeaabae0
 +
 +	gpio-keys {
 +		compatible = "gpio-keys";
-+		autorepeat;
 +
 +		pinctrl-names = "default";
 +		pinctrl-0 = <&volume_up_gpio>;
@@ -93,6 +82,8 @@ index 000000000000..cd67aeaabae0
 +			label = "Volume Up";
 +			linux,code = <KEY_VOLUMEUP>;
 +			gpios = <&pm8998_gpios 6 GPIO_ACTIVE_LOW>;
++			debounce-interval = <15>;
++			wakeup-source;
 +		};
 +	};
 +
@@ -167,7 +158,7 @@ index 000000000000..cd67aeaabae0
 +		axis@2 {
 +			reg = <2>;
 +			linux,code = <ABS_Z>;
-+			abs-range = <1425000 825000>;
++			abs-range = <1425000 100000>;
 +			abs-fuzz = <3000>;
 +			abs-flat = <90000>;
 +		};
@@ -191,7 +182,7 @@ index 000000000000..cd67aeaabae0
 +		axis@5 {
 +			reg = <5>;
 +			linux,code = <ABS_RZ>;
-+			abs-range = <1425000 825000>;
++			abs-range = <1425000 100000>;
 +			abs-fuzz = <3000>;
 +			abs-flat = <90000>;
 +		};
@@ -310,27 +301,26 @@ index 000000000000..cd67aeaabae0
 +	battery: battery {
 +		compatible = "simple-battery";
 +
-+		charge-full-design-microamp-hours = <3850000>;
-+		voltage-min-design-microvolt = <3600000>;
-+		voltage-max-design-microvolt = <4400000>;
++		charge-full-design-microamp-hours = <6000000>;
++		voltage-min-design-microvolt = <3200000>;
++		voltage-max-design-microvolt = <4350000>;
++		constant-charge-voltage-max-microvolt = <4350000>;
++		constant-charge-current-max-microamp = <2500000>;
 +	};
 +
 +	fan: pwm-fan {
 +		compatible = "pwm-fan";
 +		#cooling-cells = <2>;
 +
-+		pwms = <&pmi8998_lpg 1 200000>;
++		pwms = <&pmi8998_lpg 1 53333>;
 +		fan-supply = <&fan_pwr>;
++		cooling-levels = <0 51 77 102 128 153 179 204 230 255>;
++
 +		interrupts-extended = <&tlmm 30 IRQ_TYPE_EDGE_RISING>;
 +		pulses-per-revolution = <2>;
 +
-+		pwm-inverted;
-+		initial-pwm = <0>;
-+		fan-supply-off-on-zero;
-+		cooling-levels = <0 80 100 120 140 160 180>;
-+
 +		pinctrl-names = "default";
-+		pinctrl-0 = <&fan_tach_active &pwm_fan_active>;
++		pinctrl-0 = <&pwm_fan_active>, <&fan_tach_active>;
 +	};
 +
 +	connector {
@@ -358,6 +348,15 @@ index 000000000000..cd67aeaabae0
 +
 +		gpio = <&tlmm 13 GPIO_ACTIVE_HIGH>;
 +		enable-active-high;
++	};
++
++	lt8912b_pwr: lt8912b-pwr-regulator {
++		compatible = "regulator-fixed";
++		regulator-name = "lt8912b_pwr";
++
++		gpio = <&tlmm 8 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		startup-delay-us = <100000>;
 +	};
 +
 +	fan_pwr: fan-pwr-regulator {
@@ -454,12 +453,12 @@ index 000000000000..cd67aeaabae0
 +
 +		map4 {
 +			trip = <&fan_active4>;
-+			cooling-device = <&fan 5 5>;
++			cooling-device = <&fan 6 6>;
 +		};
 +
 +		map5 {
 +			trip = <&fan_active5>;
-+			cooling-device = <&fan 6 6>;
++			cooling-device = <&fan 9 9>;
 +		};
 +	};
 +};
@@ -522,12 +521,17 @@ index 000000000000..cd67aeaabae0
 +		vdda_qlink_lv:
 +		vdda_ufs1_core:
 +		vdda_usb1_ss_core:
-+		vdda_qusb_hs0_1p8:
-+		vdda_qusb_hs0_3p1:
 +		vreg_l1a_0p875: ldo1 {
 +			regulator-min-microvolt = <880000>;
 +			regulator-max-microvolt = <880000>;
 +			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l2a_1p2: ldo2 {
++			regulator-min-microvolt = <1200000>;
++			regulator-max-microvolt = <1200000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++			regulator-always-on;
 +		};
 +
 +		vreg_l5a_0p8: ldo5 {
@@ -542,6 +546,7 @@ index 000000000000..cd67aeaabae0
 +			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 +		};
 +
++		vdda_qusb_hs0_1p8:
 +		vreg_l12a_1p8: ldo12 {
 +			regulator-min-microvolt = <1800000>;
 +			regulator-max-microvolt = <1800000>;
@@ -555,8 +560,8 @@ index 000000000000..cd67aeaabae0
 +		};
 +
 +		vreg_l14a_1p8: ldo14 {
-+			regulator-min-microvolt = <1800000>;
-+			regulator-max-microvolt = <1800000>;
++			regulator-min-microvolt = <1850000>;
++			regulator-max-microvolt = <1880000>;
 +			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 +			regulator-boot-on;
 +			regulator-always-on;
@@ -586,6 +591,7 @@ index 000000000000..cd67aeaabae0
 +			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 +		};
 +
++		vdda_qusb_hs0_3p1:
 +		vreg_l24a_3p075: ldo24 {
 +			regulator-min-microvolt = <3088000>;
 +			regulator-max-microvolt = <3088000>;
@@ -645,6 +651,11 @@ index 000000000000..cd67aeaabae0
 +&cdsp_pas {
 +	status = "okay";
 +	firmware-name = "qcom/sdm845/cdsp.mbn";
++};
++
++/* TrustZone owns the crypto engine */
++&crypto {
++	status = "disabled";
 +};
 +
 +&mdss {
@@ -732,26 +743,35 @@ index 000000000000..cd67aeaabae0
 +	status = "okay";
 +};
 +
++&gpu_bottom_alert0 {
++	temperature = <95000>;
++};
++
++&gpu_top_alert0 {
++	temperature = <95000>;
++};
++
++&gpu_opp_table {
++	opp-787000000 {
++		opp-hz = /bits/ 64 <787000000>;
++		opp-level = <RPMH_REGULATOR_LEVEL_TURBO_L1>;
++		opp-peak-kBps = <7216000>;
++	};
++};
++
 +&gpu_zap_shader {
 +	firmware-name = "qcom/sdm845/a630_zap.mbn";
 +};
 +
 +&i2c4 {
 +	status = "okay";
-+	clock-frequency = <400000>;
++	clock-frequency = <100000>;
 +
 +	hdmi-bridge@48 {
 +		compatible = "lontium,lt8912b";
 +		reg = <0x48>;
 +
-+		// vdd-supply = <&vreg_s4a_1p8>;
-+		// vccmipirx-supply = <&vreg_s4a_1p8>;
-+		// vccsysclk-supply = <&vreg_s4a_1p8>;
-+		// vcclvdstx-supply = <&vreg_s4a_1p8>;
-+		// vcchdmitx-supply = <&vreg_s4a_1p8>;
-+		// vcclvdspll-supply = <&vreg_s4a_1p8>;
-+		// vcchdmipll-supply = <&vreg_s4a_1p8>;
-+
++		vdd-supply = <&lt8912b_pwr>;
 +		reset-gpios = <&tlmm 12 GPIO_ACTIVE_LOW>;
 +
 +		ports {
@@ -784,22 +804,24 @@ index 000000000000..cd67aeaabae0
 +};
 +
 +&swm {
-+	left_spkr: wsa8810-left {
++	left_spkr: speaker@0,1 {
 +		compatible = "sdw10217201000";
 +		reg = <0 1>;
 +		powerdown-gpios = <&wcdgpio 2 GPIO_ACTIVE_HIGH>;
 +		#thermal-sensor-cells = <0>;
 +		sound-name-prefix = "SpkrLeft";
 +		#sound-dai-cells = <0>;
++		qcom,dre-with-compander;
 +	};
 +
-+	right_spkr: wsa8810-right {
++	right_spkr: speaker@0,2 {
 +		compatible = "sdw10217201000";
-+		powerdown-gpios = <&wcdgpio 2 GPIO_ACTIVE_HIGH>;
 +		reg = <0 2>;
++		powerdown-gpios = <&wcdgpio 2 GPIO_ACTIVE_HIGH>;
 +		#thermal-sensor-cells = <0>;
 +		sound-name-prefix = "SpkrRight";
 +		#sound-dai-cells = <0>;
++		qcom,dre-with-compander;
 +	};
 +};
 +
@@ -825,42 +847,42 @@ index 000000000000..cd67aeaabae0
 +};
 +
 +&pm8998_adc {
-+	adc-chan@12 {
++	channel@12 {
 +		reg = <ADC5_GPIO1>;
 +		label = "gpio1";
 +		qcom,decimation = <256>;
 +		qcom,pre-scaling = <1 1>;
 +	};
 +
-+	adc-chan@13 {
++	channel@13 {
 +		reg = <ADC5_GPIO2>;
 +		label = "gpio2";
 +		qcom,decimation = <256>;
 +		qcom,pre-scaling = <1 1>;
 +	};
 +
-+	adc-chan@14 {
++	channel@14 {
 +		reg = <ADC5_GPIO3>;
 +		label = "gpio3";
 +		qcom,decimation = <256>;
 +		qcom,pre-scaling = <1 1>;
 +	};
 +
-+	adc-chan@15 {
++	channel@15 {
 +		reg = <ADC5_GPIO4>;
 +		label = "gpio4";
 +		qcom,decimation = <256>;
 +		qcom,pre-scaling = <1 1>;
 +	};
 +
-+	adc-chan@16 {
++	channel@16 {
 +		reg = <ADC5_GPIO5>;
 +		label = "gpio5";
 +		qcom,decimation = <256>;
 +		qcom,pre-scaling = <1 1>;
 +	};
 +
-+	adc-chan@97 {
++	channel@97 {
 +		reg = <ADC5_GPIO6_DIV3>;
 +		label = "gpio6";
 +		qcom,decimation = <256>;
@@ -884,7 +906,7 @@ index 000000000000..cd67aeaabae0
 +		function = "func1";
 +		bias-disable;
 +		power-source = <0>;
-+		output-high;
++		output-low;
 +		qcom,drive-strength = <PMIC_GPIO_STRENGTH_LOW>;
 +		drive-push-pull;
 +	};
@@ -895,14 +917,15 @@ index 000000000000..cd67aeaabae0
 +
 +	multi-led {
 +		color = <LED_COLOR_ID_RGB>;
-+		function = LED_FUNCTION_STATUS;
++		function = LED_FUNCTION_CHARGING;
++		linux,default-trigger = "qcom-battery-charging-orange-full-green";
 +
 +		#address-cells = <1>;
 +		#size-cells = <0>;
 +
-+		led@3 {
-+			reg = <3>;
-+			color = <LED_COLOR_ID_BLUE>;
++		led@5 {
++			reg = <5>;
++			color = <LED_COLOR_ID_RED>;
 +		};
 +
 +		led@4 {
@@ -910,9 +933,9 @@ index 000000000000..cd67aeaabae0
 +			color = <LED_COLOR_ID_GREEN>;
 +		};
 +
-+		led@5 {
-+			reg = <5>;
-+			color = <LED_COLOR_ID_RED>;
++		led@3 {
++			reg = <3>;
++			color = <LED_COLOR_ID_BLUE>;
 +		};
 +	};
 +};
@@ -922,6 +945,9 @@ index 000000000000..cd67aeaabae0
 +	qcom,play-mode = <HAP_PLAY_DIRECT>;
 +	qcom,wave-shape = <HAP_WAVE_SQUARE>;
 +	qcom,wave-play-rate-us = <6667>;
++	qcom,brake-pattern = <0 0 0 0>;
++	qcom,ilim-ma = <800>;
++	qcom,sc-dbc-cycles = <8>;
 +
 +	status = "okay";
 +};
@@ -944,13 +970,14 @@ index 000000000000..cd67aeaabae0
 +
 +&pmi8998_rradc {
 +	status = "okay";
-+	monitored-battery = <&battery>;
 +};
 +
 +&pmi8998_wled {
 +	status = "okay";
 +	qcom,enabled-strings = <0 1>;
-+	qcom,num-strings = <2>;
++	qcom,current-limit-microamp = <22500>;
++	qcom,external-pfet;
++	qcom,auto-string-detection;
 +};
 +
 +&q6asmdai {
@@ -973,29 +1000,6 @@ index 000000000000..cd67aeaabae0
 +
 +&qupv3_id_1 {
 +	status = "okay";
-+};
-+
-+&qup_uart6_default {
-+	pinmux {
-+		pins = "gpio45", "gpio46", "gpio47", "gpio48";
-+		function = "qup6";
-+	};
-+
-+	cts {
-+		pins = "gpio45";
-+		bias-disable;
-+	};
-+
-+	rts-tx {
-+		pins = "gpio46", "gpio47";
-+		drive-strength = <2>;
-+		bias-disable;
-+	};
-+
-+	rx {
-+		pins = "gpio48";
-+		bias-pull-up;
-+	};
 +};
 +
 +&qup_uart9_default {
@@ -1141,7 +1145,7 @@ index 000000000000..cd67aeaabae0
 +	ts_int_active: ts-int-active {
 +		pins = "gpio125";
 +		function = "gpio";
-+		drive-strength = <16>;
++		drive-strength = <8>;
 +		bias-pull-up;
 +		input-enable;
 +	};
@@ -1149,7 +1153,7 @@ index 000000000000..cd67aeaabae0
 +	ts_reset_active: ts-reset-active {
 +		pins = "gpio104";
 +		function = "gpio";
-+		drive-strength = <16>;
++		drive-strength = <8>;
 +		bias-pull-up;
 +	};
 +
@@ -1176,7 +1180,7 @@ index 000000000000..cd67aeaabae0
 +				"gpio52", "gpio122", "gpio49", "gpio24",
 +				"gpio116";
 +			function = "gpio";
-+			drive-strength = <16>;
++			drive-strength = <2>;
 +			input-enable;
 +			bias-pull-up;
 +		};
@@ -1192,9 +1196,8 @@ index 000000000000..cd67aeaabae0
 +	fan_tach_active: fan-tach-active {
 +		pins = "gpio30";
 +		function = "gpio";
-+		drive-strength = <8>;
++		drive-strength = <2>;
 +		bias-disable;
-+		input-enable;
 +	};
 +
 +	panel_reset_active: panel-reset-active {
@@ -1215,7 +1218,7 @@ index 000000000000..cd67aeaabae0
 +		pins = "gpio10";
 +		function = "mdp_vsync";
 +		drive-strength = <2>;
-+		bias-disable;
++		bias-pull-down;
 +	};
 +
 +	hdmi_hpd: hdmi-hpd-active {
@@ -1228,6 +1231,8 @@ index 000000000000..cd67aeaabae0
 +};
 +
 +&uart6 {
++	pinctrl-0 = <&qup_uart6_4pin>;
++
 +	status = "okay";
 +
 +	bluetooth {
@@ -1237,7 +1242,6 @@ index 000000000000..cd67aeaabae0
 +		vddxo-supply = <&vreg_l7a_1p8>;
 +		vddrf-supply = <&vreg_l17a_1p3>;
 +		vddch0-supply = <&vreg_l25a_3p3>;
-+		vddch1-supply = <&vreg_l23a_3p3>;
 +		max-speed = <3200000>;
 +	};
 +};
@@ -1288,13 +1292,13 @@ index 000000000000..cd67aeaabae0
 +&usb_1_qmpphy {
 +	status = "okay";
 +
-+	vdda-phy-supply = <&vreg_l26a_1p2>;
-+	vdda-pll-supply = <&vreg_l1a_0p875>;
++	vdda-phy-supply = <&vreg_l1a_0p875>;
++	vdda-pll-supply = <&vreg_l26a_1p2>;
 +};
 +
 +&venus {
-+	status = "okay";
 +	firmware-name = "qcom/venus-5.2/venus.mbn";
++	status = "okay";
 +};
 +
 +&wcd9340 {
@@ -1307,6 +1311,7 @@ index 000000000000..cd67aeaabae0
 +	qcom,mbhc-buttons-vthreshold-microvolt = <75000 150000 237000 500000 500000 500000 500000 500000>;
 +	qcom,mbhc-headset-vthreshold-microvolt = <1700000>;
 +	qcom,mbhc-headphone-vthreshold-microvolt = <50000>;
++	qcom,wsa8810-speakers;
 +};
 +
 +&wifi {
@@ -1316,12 +1321,10 @@ index 000000000000..cd67aeaabae0
 +	vdd-1.8-xo-supply = <&vreg_l7a_1p8>;
 +	vdd-1.3-rfa-supply = <&vreg_l17a_1p3>;
 +	vdd-3.3-ch0-supply = <&vreg_l25a_3p3>;
-+	vdd-3.3-ch1-supply = <&vreg_l23a_3p3>;
 +
 +	qcom,snoc-host-cap-8bit-quirk;
 +};
 +
-+/* PINCTRL - additions to nodes defined in sdm845.dtsi */
 +&qup_spi0_default {
 +	drive-strength = <6>;
 +	bias-disable;
@@ -1338,7 +1341,7 @@ index 000000000000..cd67aeaabae0
 +};
 diff --git a/arch/arm64/boot/dts/qcom/sdm845-ayn-odin-m0.dts b/arch/arm64/boot/dts/qcom/sdm845-ayn-odin-m0.dts
 new file mode 100644
-index 000000000000..54daea10f2e7
+index 0000000..54daea1
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/sdm845-ayn-odin-m0.dts
 @@ -0,0 +1,57 @@
@@ -1401,7 +1404,7 @@ index 000000000000..54daea10f2e7
 +};
 diff --git a/arch/arm64/boot/dts/qcom/sdm845-ayn-odin-m2.dts b/arch/arm64/boot/dts/qcom/sdm845-ayn-odin-m2.dts
 new file mode 100644
-index 000000000000..63f8f94916f1
+index 0000000..63f8f94
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/sdm845-ayn-odin-m2.dts
 @@ -0,0 +1,57 @@
@@ -1463,10 +1466,10 @@ index 000000000000..63f8f94916f1
 +	};
 +};
 diff --git a/arch/arm64/boot/dts/qcom/sdm845.dtsi b/arch/arm64/boot/dts/qcom/sdm845.dtsi
-index 4ccd95038d41..2aa5c2bc602a 100644
+index b1f6782..72b8fed 100644
 --- a/arch/arm64/boot/dts/qcom/sdm845.dtsi
 +++ b/arch/arm64/boot/dts/qcom/sdm845.dtsi
-@@ -5878,7 +5878,7 @@ cluster0_crit: cluster0-crit {
+@@ -5846,7 +5846,7 @@
  			};
  		};
  
@@ -1475,6 +1478,3 @@ index 4ccd95038d41..2aa5c2bc602a 100644
  			polling-delay-passive = <250>;
  
  			thermal-sensors = <&tsens0 6>;
--- 
-GitLab
-
