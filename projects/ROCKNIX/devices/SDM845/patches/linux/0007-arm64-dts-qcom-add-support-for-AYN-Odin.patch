@@ -918,7 +918,7 @@ index 0000000..68e1798
 +	multi-led {
 +		color = <LED_COLOR_ID_RGB>;
 +		function = LED_FUNCTION_CHARGING;
-+		linux,default-trigger = "qcom-battery-charging-orange-full-green";
++		linux,default-trigger = "battery-charging-orange-full-green";
 +
 +		#address-cells = <1>;
 +		#size-cells = <0>;

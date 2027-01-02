@@ -447,7 +447,7 @@ index 000000000000..4bad6223525d
 +}
 +
 +static const struct power_supply_desc batt_psy_desc = {
-+	.name = "qcom-battery",
++	.name = "battery",
 +	.type = POWER_SUPPLY_TYPE_BATTERY,
 +	.properties = pmi8998_fg_props,
 +	.num_properties = ARRAY_SIZE(pmi8998_fg_props),
